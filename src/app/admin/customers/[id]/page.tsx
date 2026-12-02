@@ -35,6 +35,12 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
   if (!s) notFound();
   const { data: reviews } = await db.from("course_reviews").select("id, order_id, rating, feedback, review, can_publish, status, created_at").eq("user_id", id);
   const reviewFor = new Map((reviews ?? []).map((r) => [r.order_id, r]));
+  // cashback and credit: every grant, and where it was spent
+  const { data: grants } = await db.from("credit_grants")
+    .select("id, currency, amount_minor, remaining_minor, source, note, expires_at, revoked_at, created_at").eq("user_id", id).order("created_at", { ascending: false });
+  const { data: spentCredit } = (grants ?? []).length
+    ? await db.from("credit_redemptions").select("grant_id, amount_minor, reversed_at, created_at, order:orders(number)").in("grant_id", (grants ?? []).map((g) => g.id))
+    : { data: [] };
   const canEdit = me.roles.includes("admin") || me.roles.includes("support");
   const now = nowMs();
   const active = (enr ?? []).filter((e: any) => !e.revoked_at && (!e.expires_at || new Date(e.expires_at).getTime() > now));
@@ -44,6 +50,20 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
   const spentText = Object.entries(spent).filter(([, v]) => v > 0).map(([c, v]) => formatMoney(v, c)).join(" · ") || "—";
   const today = new Date(now).toISOString().slice(0, 10);
   const isAdmin = me.roles.includes("admin");
+  const liveGrant = (g: { revoked_at: string | null; remaining_minor: number; expires_at: string | null }) =>
+    !g.revoked_at && g.remaining_minor > 0 && (!g.expires_at || new Date(g.expires_at).getTime() > now);
+  const usedFor = new Map<string, string[]>();
+  for (const r of (spentCredit ?? []) as any[]) if (!r.reversed_at && r.order?.number) usedFor.set(r.grant_id, [...(usedFor.get(r.grant_id) ?? []), `#${r.order.number}`]);
+  const creditTotals = new Map<string, { earned: number; used: number; left: number; expired: number }>();
+  for (const g of grants ?? []) {
+    const t = creditTotals.get(g.currency) ?? { earned: 0, used: 0, left: 0, expired: 0 };
+    if (!g.revoked_at) {
+      t.earned += Number(g.amount_minor);
+      t.used += Number(g.amount_minor) - Number(g.remaining_minor);
+      if (liveGrant(g)) t.left += Number(g.remaining_minor); else t.expired += Number(g.remaining_minor);
+    }
+    creditTotals.set(g.currency, t);
+  }
   const blockers = isAdmin ? (me.id === id ? ["This is your own account."] : await deleteBlockers(id)) : [];
 
   return (
@@ -196,6 +216,45 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           )}
         </Card>
       </div>
+
+      <Card title="Cashback & credit">
+        {!(grants ?? []).length ? <p className="text-sm text-muted">No cashback or credit yet.</p> : (
+          <div className="grid gap-4">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              {[...creditTotals].map(([c, t]) => (
+                <div key={c} className="contents">
+                  <Stat label={`Earned (${c})`} value={<span className="text-xl">{formatMoney(t.earned, c)}</span>} />
+                  <Stat label="Used at checkout" value={<span className="text-xl">{formatMoney(t.used, c)}</span>} />
+                  <Stat label="Available now" value={<span className="text-xl">{formatMoney(t.left, c)}</span>} />
+                  <Stat label="Expired" value={<span className="text-xl">{formatMoney(t.expired, c)}</span>} />
+                </div>
+              ))}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <thead className="text-xs uppercase tracking-wide text-muted">
+                  <tr><th className="py-2 pr-3">Reason</th><th className="pr-3">Amount</th><th className="pr-3">Left</th><th className="pr-3">Used on</th><th className="pr-3">Expires</th><th className="pr-3">Added</th></tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {(grants ?? []).map((g) => (
+                    <tr key={g.id} className={liveGrant(g) ? "" : "text-muted"}>
+                      <td className="py-2 pr-3">{g.note ?? g.source}{g.revoked_at ? " · cancelled" : !liveGrant(g) && g.remaining_minor > 0 ? " · expired" : ""}</td>
+                      <td className="py-2 pr-3 tabular-nums">{formatMoney(g.amount_minor, g.currency)}</td>
+                      <td className="py-2 pr-3 tabular-nums">{formatMoney(g.remaining_minor, g.currency)}</td>
+                      <td className="py-2 pr-3">{usedFor.get(g.id)?.join(", ") ?? "—"}</td>
+                      <td className="py-2 pr-3">{g.expires_at ? formatDate(g.expires_at) : "Never"}</td>
+                      <td className="py-2 pr-3">{formatDate(g.created_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+        {me.roles.some((r: string) => r === "admin" || r === "finance") && (
+          <p className="mt-3 text-xs text-muted">To add or remove credit, use <Link href="/admin/credit" className="underline">Cashback &amp; credit</Link>.</p>
+        )}
+      </Card>
 
       {canEdit && (
         <Card title="Profile">
