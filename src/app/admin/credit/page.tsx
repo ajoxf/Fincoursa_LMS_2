@@ -44,10 +44,9 @@ export default async function AdminCredit({ searchParams }: PageProps<"/admin/cr
   ]);
   const [referral, cbGrants] = await Promise.all([getReferralSettings(), allCashbackGrants(db)]);
   const { data: allReviews } = await db.from("course_reviews")
-    .select("id, user_id, rating, review, status, can_publish, created_at, course:courses(title), order:orders(number), profile:profiles!course_reviews_user_id_fkey(email, full_name)")
-    .order("created_at", { ascending: false }).limit(100);
-  const pending = (allReviews ?? []).filter((r) => r.status === "pending").reverse();
-  const decided = (allReviews ?? []).filter((r) => r.status !== "pending");
+    .select("id, user_id, rating, review, status, created_at, course:courses(title), order:orders(number), profile:profiles!course_reviews_user_id_fkey(email, full_name)")
+    .eq("status", "pending").order("created_at");
+  const pending = allReviews ?? [];
   const list = (grants ?? []) as unknown as Grant[];
   const now = new Date(nowIso()).getTime();
   const live = (g: Grant) => !g.revoked_at && g.remaining_minor > 0 && (!g.expires_at || new Date(g.expires_at).getTime() > now);
@@ -126,25 +125,7 @@ export default async function AdminCredit({ searchParams }: PageProps<"/admin/cr
         </Card>
       )}
 
-      {decided.length > 0 && (
-        <Card title={`Reviews (${decided.length})`}>
-          <ul className="divide-y divide-line text-sm">
-            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-            {(decided as any[]).map((r) => (
-              <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-2 py-3">
-                <span className="min-w-0">
-                  <span className="font-medium">{r.profile?.full_name || r.profile?.email}</span> · {r.course?.title} · order #{r.order?.number} · {"★".repeat(r.rating)}
-                  {" "}<span className={r.status === "approved" ? "text-success" : "text-danger"}>{r.status === "approved" ? "Approved" : "Rejected"}</span>
-                  {r.status === "approved" && <span className="text-muted">{r.can_publish ? " · on the course page" : " · private"}</span>}
-                  <span className="block text-xs text-muted">{r.review}</span>
-                  <span className="block text-xs text-muted">{formatDate(r.created_at, "long")}</span>
-                </span>
-                <Link href={`/admin/customers/${r.user_id}`} className="text-xs font-semibold underline">Open customer</Link>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
+      <p className="text-sm text-muted">Every review buyers have sent, approved or not: <Link href="/admin/reviews" className="font-semibold underline">Admin → Reviews</Link>.</p>
 
       <Card title="Cashback rules">
         <form action={saveCashbackSettings} className="grid gap-4 text-sm">
