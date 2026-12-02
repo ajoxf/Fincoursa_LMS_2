@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/email/send";
 import { messageEmail } from "@/lib/email/templates";
 import { env } from "@/lib/env";
+import { adminRecipients } from "@/lib/admin-notify";
 
 /**
  * Admin alerts for orders that need a person: a buyer paid (or used a 100% code) but the enrolment didn't go through.
@@ -16,10 +17,7 @@ export async function alertOrderProblem(orderId: string, problem: string) {
   const item = (o?.order_items ?? []).map((i: { title: string }) => i.title).join(", ") || "an order";
   await db.from("audit_log").insert({ action: "alert.order", entity: "orders", entity_id: orderId, data: { problem, number: o?.number ?? null } });
 
-  const { data: roles } = await db.from("user_roles").select("user_id").eq("role", "admin");
-  const ids = (roles ?? []).map((r) => r.user_id);
-  const { data: admins } = ids.length ? await db.from("profiles").select("email").in("id", ids) : { data: [] as { email: string | null }[] };
-  const to = [...new Set([...(admins ?? []).map((a) => a.email), process.env.ADMIN_ALERT_EMAIL].filter((e): e is string => Boolean(e)).map((e) => e.toLowerCase()))];
+  const to = await adminRecipients();
   const t = messageEmail({
     subject: `Action needed: order #${o?.number ?? "?"} didn't enrol the buyer`,
     heading: `Order #${o?.number ?? "?"} needs attention`,
