@@ -7,6 +7,7 @@ import { env } from "@/lib/env";
 import { Stat, Card, RangePicker } from "@/components/dash/Stat";
 import { ColumnChart } from "@/components/dash/ColumnChart";
 import { BarList } from "@/components/dash/BarList";
+import { SELLER_LABEL, SELLER_TAX, sellerKeyOfOrder, type SellerKey } from "@/lib/sellers";
 
 export const metadata: Metadata = { title: "Admin overview" };
 
@@ -39,20 +40,25 @@ export default async function AdminOverview({ searchParams }: PageProps<"/admin"
     supabase.rpc("admin_revenue_breakdown", { ...args, p_dimension: "country" }),
     supabase.from("orders").select("id, number, status, total_minor, currency, paid_at, order_items(title)").neq("status", "pending").order("created_at", { ascending: false }).limit(8),
   ]);
-  // tax collected in the period, split by tax (India GST, UAE VAT…) and by kind (VAT / GST); same orders as the KPIs
-  const { data: taxed } = await supabase.from("orders").select("tax_minor, tax_name, billing_country")
-    .in("status", ["paid", "partially_refunded", "refunded"]).eq("currency", cur).gte("paid_at", from).lt("paid_at", to).gt("tax_minor", 0);
-  const taxByName = new Map<string, { minor: number; orders: number }>();
-  const taxByKind = { VAT: 0, GST: 0, Other: 0 };
-  for (const o of taxed ?? []) {
-    const name = o.tax_name || (o.billing_country ? `Tax (${o.billing_country})` : "Tax");
-    const t = taxByName.get(name) ?? { minor: 0, orders: 0 };
-    taxByName.set(name, { minor: t.minor + Number(o.tax_minor), orders: t.orders + 1 });
-    taxByKind[/\bGST\b/i.test(name) ? "GST" : /\bVAT\b/i.test(name) ? "VAT" : "Other"] += Number(o.tax_minor);
-  }
   const k = kpi.data ?? {};
   const m = (n: number) => formatMoney(n, cur);
   const rows = (d: Row[] | null) => (d ?? []).map((r) => ({ label: r.label, value: Number(r.net_minor), sub: `${r.orders} orders` }));
+  // sales and tax in the period per FinCoursa company (India company: GST; international entity: VAT); same orders as the KPIs
+  const { data: sold } = await supabase.from("orders").select("total_minor, tax_minor, refunded_minor, tax_name, billing_country, metadata")
+    .in("status", ["paid", "partially_refunded", "refunded"]).eq("currency", cur).gte("paid_at", from).lt("paid_at", to);
+  const byCompany: Record<SellerKey, { gross: number; tax: number; net: number; orders: number }> = {
+    IN: { gross: 0, tax: 0, net: 0, orders: 0 }, INTL: { gross: 0, tax: 0, net: 0, orders: 0 },
+  };
+  const taxByName = new Map<string, { minor: number; orders: number }>();
+  for (const o of sold ?? []) {
+    const c = byCompany[sellerKeyOfOrder(o)];
+    c.gross += Number(o.total_minor); c.tax += Number(o.tax_minor); c.net += Number(o.total_minor) - Number(o.tax_minor) - Number(o.refunded_minor ?? 0); c.orders += 1;
+    if (Number(o.tax_minor) > 0) {
+      const name = o.tax_name || (o.billing_country ? `Tax (${o.billing_country})` : "Tax");
+      const t = taxByName.get(name) ?? { minor: 0, orders: 0 };
+      taxByName.set(name, { minor: t.minor + Number(o.tax_minor), orders: t.orders + 1 });
+    }
+  }
 
   return (
     <div className="grid gap-6">
@@ -64,14 +70,34 @@ export default async function AdminOverview({ searchParams }: PageProps<"/admin"
         <Stat label="Net revenue" value={m(k.net_minor ?? 0)} hint="after VAT/GST and refunds" />
         <Stat label="Gross sales" value={m(k.gross_minor ?? 0)} hint={`${k.orders ?? 0} orders · avg ${m(k.aov_minor ?? 0)}`} />
         <Stat label="Refunds" value={m(k.refunds_minor ?? 0)} />
-        <Stat label="VAT / GST collected" value={m(k.tax_minor ?? 0)}
-          hint={(["VAT", "GST", "Other"] as const).filter((x) => taxByKind[x]).map((x) => `${x} ${m(taxByKind[x])}`).join(" · ") || "none in this period"} />
+        <Stat label="GST collected" value={m(byCompany.IN.tax)} hint="India company" />
+        <Stat label="VAT collected" value={m(byCompany.INTL.tax)} hint="International entity" />
         <Stat label="New students" value={k.new_students ?? 0} />
         <Stat label="Enrollments" value={k.enrollments ?? 0} />
         <Stat label="Course completions" value={k.completions ?? 0} />
         <Stat label="Owed to instructors / affiliates" value={m(Number(k.instructor_payable_minor ?? 0) + Number(k.affiliate_payable_minor ?? 0))}
           hint={<Link href="/admin/payouts" className="underline">Go to payouts</Link>} />
       </div>
+      <Card title="By company">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-left text-sm">
+            <thead className="text-xs uppercase tracking-wide text-muted">
+              <tr><th className="py-2 pr-3">Company</th><th className="pr-3">Orders</th><th className="pr-3">Gross sales</th><th className="pr-3">Tax</th><th className="pr-3">Net revenue</th></tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {(["IN", "INTL"] as SellerKey[]).map((key) => (
+                <tr key={key}>
+                  <td className="py-2 pr-3 font-medium">{SELLER_LABEL[key]}<span className="block text-xs font-normal text-muted">{key === "IN" ? "buyers billed in India" : "all other countries"}</span></td>
+                  <td className="py-2 pr-3 tabular-nums">{byCompany[key].orders}</td>
+                  <td className="py-2 pr-3 tabular-nums">{m(byCompany[key].gross)}</td>
+                  <td className="py-2 pr-3 tabular-nums">{m(byCompany[key].tax)} <span className="text-xs text-muted">{SELLER_TAX[key]}</span></td>
+                  <td className="py-2 pr-3 tabular-nums">{m(byCompany[key].net)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
       <Card title="Net revenue per day">
         <ColumnChart label="Net revenue" currency={cur} data={(series.data ?? []).map((r: { day: string; net_minor: number }) => ({ x: r.day, y: Number(r.net_minor) }))} />
       </Card>

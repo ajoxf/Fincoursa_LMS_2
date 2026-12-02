@@ -6,6 +6,7 @@ import { formatDate, SESSION_ZONES, sessionDay, sessionTimes } from "@/lib/forma
 import { sendEmail } from "./send";
 import * as T from "./templates";
 import { adminRecipients, notifyAdmins } from "@/lib/admin-notify";
+import { SELLER_TAX_ID_LABEL, sellerOfOrder } from "@/lib/sellers";
 
 const site = () => env.siteUrl.replace(/\/$/, "");
 const LINK_MINUTES = 60;
@@ -32,7 +33,7 @@ export async function sendWelcome(userId: string) {
 export async function sendReceipt(orderId: string) {
   const db = createAdminClient();
   const { data: o } = await db.from("orders")
-    .select("id, number, user_id, status, currency, discount_minor, credit_minor, founding_discount_minor, cashback_minor, tax_minor, total_minor, tax_rate, tax_name, reverse_charge, paid_at, billing_country, order_items(title, unit_amount_minor, quantity, course_id, bundle_id, course:courses(slug))")
+    .select("id, number, user_id, status, currency, discount_minor, credit_minor, founding_discount_minor, cashback_minor, tax_minor, total_minor, tax_rate, tax_name, reverse_charge, paid_at, billing_country, metadata, order_items(title, unit_amount_minor, quantity, course_id, bundle_id, course:courses(slug))")
     .eq("id", orderId).maybeSingle();
   if (!o || o.status !== "paid") return;
   await notifyOrderPaid(o.id).catch((e) => console.error("[admin-notify] order", e));
@@ -52,6 +53,7 @@ export async function sendReceipt(orderId: string) {
   const { data: tax } = o.billing_country ? await db.from("tax_rates").select("name, prices_include_tax").eq("country_code", o.billing_country).maybeSingle() : { data: null };
   /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
   const firstCourse = (o.order_items?.[0]?.course as any)?.slug as string | undefined;
+  const seller = await sellerOfOrder(o);
   const t = T.receiptEmail({
     name: p.full_name, orderNumber: o.number, date: formatDate(o.paid_at, "long"),
     lines: (o.order_items ?? []).map((i) => ({ title: i.title, amount: m(i.unit_amount_minor * i.quantity) })),
@@ -61,7 +63,7 @@ export async function sendReceipt(orderId: string) {
     vat: o.tax_minor ? m(o.tax_minor) : null, vatLabel: (o.tax_name ?? tax?.name) ? `${o.tax_name ?? tax?.name} ${+(Number(o.tax_rate) * 100).toFixed(1)}%` : null,
     vatAdded: tax?.prices_include_tax === false, reverseCharge: o.reverse_charge, sessions,
     total: m(o.total_minor), invoiceUrl: `${site()}/api/invoices/${o.id}`,
-    learnUrl: firstCourse ? `${site()}/learn/${firstCourse}` : `${site()}/dashboard`, trn: process.env.COMPANY_TRN ?? null,
+    learnUrl: firstCourse ? `${site()}/learn/${firstCourse}` : `${site()}/dashboard`, trn: seller.tax_id || null, trnLabel: SELLER_TAX_ID_LABEL[seller.key],
   });
   await sendEmail({ ...t, to: p.email, template: "receipt", ref: o.id });
 }

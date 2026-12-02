@@ -27,3 +27,15 @@ export async function setTaxActive(country: string, active: boolean) {
   await createAdminClient().from("tax_rates").update({ is_active: active }).eq("country_code", country);
   revalidatePath("/admin/taxes");
 }
+
+/** The two FinCoursa companies shown on invoices: the India company (India sales) and the international entity (everyone else). */
+export async function saveSellerDetails(form: FormData) {
+  const admin = await requireRole(["admin", "finance"]);
+  const { saveSellers } = await import("@/lib/sellers");
+  const f = (k: string) => String(form.get(k) ?? "").trim().slice(0, 500);
+  await saveSellers({
+    IN: { name: f("in_name"), address: f("in_address"), tax_id: f("in_tax_id").toUpperCase() },
+    INTL: { name: f("intl_name"), address: f("intl_address"), tax_id: f("intl_tax_id").toUpperCase() },
+  }, admin.id);
+  revalidatePath("/admin/taxes");
+}

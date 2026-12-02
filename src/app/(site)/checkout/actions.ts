@@ -15,6 +15,7 @@ import { applyGatewayEvents } from "@/lib/payments/apply";
 import { attributionFor } from "@/lib/attribution";
 import { alertOrderProblem } from "@/lib/alerts";
 import { testPaymentsAllowed } from "@/lib/payments/gateways/manual";
+import { sellerSnapshot } from "@/lib/sellers";
 
 export async function startCheckout(form: FormData) {
   const s = (k: string) => (String(form.get(k) ?? "").trim() || undefined);
@@ -76,6 +77,8 @@ export async function startCheckout(form: FormData) {
     campaign_id: source.campaign_id, touch: source.touch,
     credit_minor: quote.creditMinor, founding_discount_minor: quote.foundingMinor, cashback_minor: quote.cashbackMinor, cashback_valid_days: quote.cashbackValidDays,
     ...(referral && referral.referral_minor > 0 ? referral : {}),
+    // which FinCoursa company makes this sale (India company for India, else the international entity), frozen for the invoice
+    metadata: { seller: await sellerSnapshot(country) },
   }).select("id, number").single();
   if (error || !order) throw new Error("Could not create order");
 

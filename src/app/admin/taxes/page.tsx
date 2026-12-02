@@ -3,7 +3,8 @@ import { requireRole } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Card } from "@/components/dash/Stat";
 import { daysAgoIso } from "@/lib/format";
-import { saveTaxRate, setTaxActive } from "./actions";
+import { saveSellerDetails, saveTaxRate, setTaxActive } from "./actions";
+import { getSellers, SELLER_LABEL, SELLER_TAX_ID_LABEL, type SellerKey } from "@/lib/sellers";
 
 export const metadata: Metadata = { title: "Taxes" };
 
@@ -12,6 +13,7 @@ type Rate = { country_code: string; name: string; label: string | null; rate: nu
 export default async function TaxesPage() {
   await requireRole(["admin", "finance"], "/admin/taxes");
   const db = createAdminClient();
+  const sellers = await getSellers();
   const [{ data: rates }, { data: sales }] = await Promise.all([
     db.from("tax_rates").select("*").order("country_code"),
     db.from("orders").select("billing_country, tax_minor, total_minor, currency").in("status", ["paid", "partially_refunded"])
@@ -34,6 +36,29 @@ export default async function TaxesPage() {
           there. Rates are the standard rates for digital services; confirm them with your tax adviser. Each order keeps the rate it was sold at.
         </p>
       </div>
+
+      <Card title="Selling companies (shown on invoices)">
+        <p className="mb-4 max-w-3xl text-sm text-muted">
+          Buyers billed in <b>India</b> are invoiced by the India company and charged India GST. Everyone else is invoiced by the international entity
+          (VAT where it applies). Each order keeps the details it was sold with, so changing them here only affects new orders.
+        </p>
+        <form action={saveSellerDetails} className="grid gap-6 text-sm lg:grid-cols-2">
+          {(["IN", "INTL"] as SellerKey[]).map((k) => {
+            const p = k === "IN" ? "in" : "intl";
+            return (
+              <fieldset key={k} className="grid gap-3 rounded-lg border border-line p-4">
+                <legend className="px-1 font-semibold">{SELLER_LABEL[k]} <span className="font-normal text-muted">({k === "IN" ? "sales billed in India" : "all other countries"})</span></legend>
+                <label className="grid gap-1 font-medium">Legal name<input name={`${p}_name`} defaultValue={sellers[k].name} required className="fc-input" /></label>
+                <label className="grid gap-1 font-medium">Address<textarea name={`${p}_address`} defaultValue={sellers[k].address} rows={3} className="fc-input" /></label>
+                <label className="grid gap-1 font-medium">{SELLER_TAX_ID_LABEL[k]}<input name={`${p}_tax_id`} defaultValue={sellers[k].tax_id} className="fc-input uppercase" placeholder={k === "IN" ? "e.g. 27ABCDE1234F1Z5" : "e.g. 100XXXXXXXXXXX3"} />
+                  <span className="text-xs font-normal text-muted">With a number, invoices are titled &ldquo;Tax Invoice&rdquo; and show it.</span>
+                </label>
+              </fieldset>
+            );
+          })}
+          <div><button className="fc-btn fc-btn-primary">Save companies</button></div>
+        </form>
+      </Card>
 
       {untaxed.length > 0 && (
         <Card title="Where you sell without charging tax (last 12 months)">

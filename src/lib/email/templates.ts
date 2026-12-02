@@ -68,7 +68,7 @@ export function welcomeEmail(o: { name?: string | null; dashboardUrl: string; co
 export type ReceiptLine = { title: string; amount: string };
 export function receiptEmail(o: {
   name?: string | null; orderNumber: number; date: string; lines: ReceiptLine[]; discount?: string | null; founding?: string | null; credit?: string | null; cashback?: string | null;
-  vatLabel?: string | null; vat?: string | null; total: string; invoiceUrl: string; learnUrl: string; trn?: string | null;
+  vatLabel?: string | null; vat?: string | null; total: string; invoiceUrl: string; learnUrl: string; trn?: string | null; trnLabel?: string | null;
   vatAdded?: boolean; reverseCharge?: boolean; sessions?: SessionLine[];
 }): Rendered {
   const rows = o.lines.map((l) => `<tr><td style="padding:8px 0;border-bottom:1px solid ${T.border}">${esc(l.title)}</td><td align="right" style="padding:8px 0;border-bottom:1px solid ${T.border};white-space:nowrap">${esc(l.amount)}</td></tr>`).join("");
@@ -82,7 +82,7 @@ export function receiptEmail(o: {
   ].join("");
   const table: Block = {
     html: `<p style="margin:0 0 12px">Thank you, ${esc(first(o.name))}. Your payment was received and your course access is active.</p>
-<p style="margin:0 0 4px;font-size:13px;color:${T.muted}">${o.trn ? "Tax invoice" : "Receipt"} #${o.orderNumber} · ${esc(o.date)}${o.trn ? ` · TRN ${esc(o.trn)}` : ""}</p>
+<p style="margin:0 0 4px;font-size:13px;color:${T.muted}">${o.trn ? "Tax invoice" : "Receipt"} #${o.orderNumber} · ${esc(o.date)}${o.trn ? ` · ${esc(o.trnLabel ?? "TRN")} ${esc(o.trn)}` : ""}</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;margin:8px 0 16px">${rows}${extra}</table>
 ${o.cashback ? `<p style="margin:0 0 12px">You earned <strong>${esc(o.cashback)}</strong> FinCoursa credit for a future purchase. It is applied at checkout automatically. Credit is not cash and can't be withdrawn, refunded or transferred.</p>` : ""}
 <p style="margin:0 0 12px"><a href="${esc(o.invoiceUrl)}" style="${LINK}">View or print your ${o.trn ? "tax invoice" : "invoice"}</a></p>${o.sessions?.length ? sessionsHtml(o.sessions) : ""}`,
