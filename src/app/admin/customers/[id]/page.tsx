@@ -176,7 +176,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                         <form className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
                           {(!r || r.status === "pending") && (
                             <button formAction={grantReviewBonus.bind(null, o.id, here)} className="text-xs font-semibold underline">
-                              {r ? "Approve and" : "Feedback and review received:"} top up cashback to {cb.review_bonus_pct}%
+                              {r ? `Approve and top up cashback to ${cb.review_bonus_pct}%` : `No review sent on the site yet. Give the ${cb.review_bonus_pct}% review cashback anyway`}
                             </button>
                           )}
                           {r?.status === "pending" && <button formAction={rejectReview.bind(null, o.id, here)} className="text-xs text-danger underline">Reject</button>}
