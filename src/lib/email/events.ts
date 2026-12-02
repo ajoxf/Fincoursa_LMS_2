@@ -5,6 +5,7 @@ import { formatMoney } from "@/lib/money";
 import { formatDate, SESSION_ZONES, sessionDay, sessionTimes } from "@/lib/format";
 import { sendEmail } from "./send";
 import * as T from "./templates";
+import { adminRecipients, notifyAdmins } from "@/lib/admin-notify";
 
 const site = () => env.siteUrl.replace(/\/$/, "");
 const LINK_MINUTES = 60;
@@ -19,6 +20,12 @@ export async function sendWelcome(userId: string) {
   if (!p?.email) return;
   const t = T.welcomeEmail({ name: p.full_name, dashboardUrl: `${site()}/dashboard`, coursesUrl: `${site()}/pages/paid-courses` });
   await sendEmail({ ...t, to: p.email, template: "welcome", ref: userId });
+  await notifyAdmins({
+    kind: "signup", ref: userId,
+    subject: `New sign-up: ${p.full_name || p.email}`, heading: "Someone just created an account",
+    body: `${p.full_name || "A new customer"} (${p.email}) signed up on fincoursa.com.`,
+    cta: { label: "Open customer", url: `${site()}/admin/customers/${userId}` },
+  });
 }
 
 /** Receipt with VAT breakdown and a link to the printable (tax) invoice. Safe to call more than once. */
@@ -28,6 +35,7 @@ export async function sendReceipt(orderId: string) {
     .select("id, number, user_id, status, currency, discount_minor, credit_minor, founding_discount_minor, cashback_minor, tax_minor, total_minor, tax_rate, tax_name, reverse_charge, paid_at, billing_country, order_items(title, unit_amount_minor, quantity, course_id, bundle_id, course:courses(slug))")
     .eq("id", orderId).maybeSingle();
   if (!o || o.status !== "paid") return;
+  await notifyOrderPaid(o.id).catch((e) => console.error("[admin-notify] order", e));
   // live sessions in what they bought (course, or every course in a bundle)
   const courseIds = new Set<string>((o.order_items ?? []).map((i) => i.course_id).filter(Boolean) as string[]);
   const bundleIds = (o.order_items ?? []).map((i) => i.bundle_id).filter(Boolean) as string[];
@@ -56,6 +64,26 @@ export async function sendReceipt(orderId: string) {
     learnUrl: firstCourse ? `${site()}/learn/${firstCourse}` : `${site()}/dashboard`, trn: process.env.COMPANY_TRN ?? null,
   });
   await sendEmail({ ...t, to: p.email, template: "receipt", ref: o.id });
+}
+
+/** To the admins: a new paid order (or a free enrolment with a 100% code). Once per order. */
+async function notifyOrderPaid(orderId: string) {
+  const db = createAdminClient();
+  const { data: o } = await db.from("orders").select("id, number, user_id, currency, total_minor, gateway, order_items(title)").eq("id", orderId).maybeSingle();
+  if (!o) return;
+  const p = await profile(o.user_id);
+  const items = (o.order_items ?? []).map((i: { title: string }) => i.title).join(", ") || "an order";
+  const free = Number(o.total_minor) <= 0;
+  await notifyAdmins({
+    kind: "order", ref: o.id,
+    subject: free ? `New free enrolment: ${items} (order #${o.number})` : `New payment: ${formatMoney(o.total_minor, o.currency)} for ${items} (order #${o.number})`,
+    heading: free ? `Order #${o.number}: free enrolment` : `Order #${o.number}: ${formatMoney(o.total_minor, o.currency)} paid`,
+    body: [
+      `${p?.full_name || "A customer"} (${p?.email ?? "no email"}) ${free ? "enrolled in" : "paid for"} ${items}.`,
+      free ? "Paid with a 100% code or credit." : `Amount: ${formatMoney(o.total_minor, o.currency)}${o.gateway ? ` via ${o.gateway}` : ""}.`,
+    ].join("\n\n"),
+    cta: { label: "Open customer", url: `${site()}/admin/customers/${o.user_id}` },
+  });
 }
 
 function sessionLine(title: string, startsAt: string, minutes: number | null) {
@@ -329,7 +357,10 @@ export async function sendReviewReceived(reviewId: string) {
     rating: r.rating, feedback: r.feedback, review: r.review, canPublish: r.can_publish, adminUrl: `${site()}/admin/customers/${r.user_id}`,
   });
   /* eslint-enable @typescript-eslint/no-explicit-any */
-  await sendEmail({ ...t, to: team, template: "review_received", ref: r.id });
+  // the team inbox and every admin (once each)
+  for (const to of await adminRecipients([team])) {
+    await sendEmail({ ...t, to, template: "review_received", ref: `${r.id}:${to}` }).catch((e) => console.error("[review] team email", e));
+  }
 }
 
 /** To the buyer once their review cashback has been added. */
