@@ -62,13 +62,6 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
             {s.marketing_opt_in ? "Receives updates" : "No updates"}
           </span>
         </div>
-        {me.roles.includes("admin") && me.id !== id && !(s.roles ?? []).includes("admin") && (
-          <form action={setTeamAccess.bind(null, id, !(s.roles ?? []).includes("support"))} className="mt-3">
-            <button className="rounded-full border border-line px-3 py-1 text-xs font-semibold hover:border-ink">
-              {(s.roles ?? []).includes("support") ? "Remove team access" : "Give team access (draft emails, view customers and marketing)"}
-            </button>
-          </form>
-        )}
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -221,6 +214,23 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
             )}
           </form>
           <p className="mt-3 text-xs text-muted">The email address is the customer&apos;s login, so they change it themselves in Settings.</p>
+        </Card>
+      )}
+
+      {me.roles.includes("admin") && me.id !== id && !(s.roles ?? []).includes("admin") && (
+        <Card title="Staff access">
+          <form action={setTeamAccess.bind(null, id, !(s.roles ?? []).includes("support"))} className="grid gap-3 text-sm">
+            <p className="text-muted">
+              {(s.roles ?? []).includes("support")
+                ? "This person is on the FinCoursa team: they can see Customers, Orders, Leads and Marketing, and draft emails."
+                : "Only for people who work for FinCoursa. Gives them access to Customers, Orders, Leads and Marketing, and lets them draft emails. Not for customers."}
+            </p>
+            <div>
+              <button className="rounded-full border border-line px-4 py-2 text-xs font-semibold hover:border-ink">
+                {(s.roles ?? []).includes("support") ? "Remove staff access" : "Make this person staff"}
+              </button>
+            </div>
+          </form>
         </Card>
       )}
 
