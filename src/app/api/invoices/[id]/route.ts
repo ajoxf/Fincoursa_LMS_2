@@ -5,6 +5,7 @@ import { formatMoney } from "@/lib/money";
 import { countryName, formatDate } from "@/lib/format";
 import { getBranding } from "@/lib/site-settings";
 import { EMAIL_THEME } from "@/lib/email/templates";
+import { SELLER_TAX_ID_LABEL, sellerOfOrder } from "@/lib/sellers";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -22,15 +23,18 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/invoices/[i
   const supabase = await createClient();
   const { data: o } = await supabase
     .from("orders")
-    .select("number, status, currency, subtotal_minor, discount_minor, credit_minor, founding_discount_minor, cashback_minor, tax_minor, total_minor, refunded_minor, tax_rate, tax_name, billing_country, billing_company, billing_tax_id, reverse_charge, gateway, paid_at, created_at, user_id, order_items(title, unit_amount_minor, discount_minor, quantity)")
+    .select("number, status, currency, subtotal_minor, discount_minor, credit_minor, founding_discount_minor, cashback_minor, tax_minor, total_minor, refunded_minor, tax_rate, tax_name, billing_country, billing_company, billing_tax_id, reverse_charge, gateway, paid_at, created_at, user_id, metadata, order_items(title, unit_amount_minor, discount_minor, quantity)")
     .eq("id", id).maybeSingle();
   if (!o || o.status === "pending" || o.status === "failed") return NextResponse.json({ error: "not found" }, { status: 404 });
   const { data: buyer } = await supabase.from("profiles").select("full_name, email").eq("id", o.user_id).maybeSingle();
 
   const m = (n: number) => esc(formatMoney(n, o.currency));
-  const seller = process.env.COMPANY_LEGAL_NAME ?? "FinCoursa Academy";
-  const address = process.env.COMPANY_ADDRESS ?? "";
-  const trn = process.env.COMPANY_TRN;
+  // the FinCoursa company that made this sale: the India company for India, else the international entity
+  const from = await sellerOfOrder(o);
+  const seller = from.name;
+  const address = from.address;
+  const trn = from.tax_id;
+  const trnLabel = SELLER_TAX_ID_LABEL[from.key];
   const rate = Number(o.tax_rate) || 0;
   const pct = `${+(rate * 100).toFixed(1)}%`;
   // Short tax name for column headings: "UAE VAT" -> "VAT", "India GST" -> "GST"
@@ -113,8 +117,8 @@ td.r,th.r{padding-left:16px}
       <div class="box">
         <p class="label">From</p>
         <p><b>${esc(seller)}</b></p>
-        ${address ? `<p class="muted">${esc(address)}</p>` : ""}
-        ${trn ? `<p class="muted">TRN ${esc(trn)}</p>` : ""}
+        ${address ? `<p class="muted">${esc(address).replace(/\r?\n/g, "<br>")}</p>` : ""}
+        ${trn ? `<p class="muted">${trnLabel} ${esc(trn)}</p>` : ""}
       </div>
       <div class="box">
         <p class="label">Billed to</p>
