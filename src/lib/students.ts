@@ -54,3 +54,18 @@ export async function spendFor(userIds: string[]) {
 
 export const filtersToQuery = (f: Partial<StudentFilters & { page: number }>) =>
   new URLSearchParams(Object.entries(f).filter(([, v]) => v !== "" && v !== undefined && v !== 1 && v !== "new").map(([k, v]) => [k, String(v)])).toString();
+
+export type AuthInfo = { email_confirmed_at: string | null; banned_until: string | null };
+
+/** Sign-in facts kept by Supabase Auth (confirmed email, blocked), for every account. */
+export async function authInfoAll() {
+  const out = new Map<string, AuthInfo>();
+  const admin = createAdminClient();
+  for (let page = 1; page <= 20; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) { console.error("[students] listUsers", error); break; }
+    for (const u of data.users) out.set(u.id, { email_confirmed_at: u.email_confirmed_at ?? null, banned_until: (u as { banned_until?: string }).banned_until ?? null });
+    if (data.users.length < 1000) break;
+  }
+  return out;
+}

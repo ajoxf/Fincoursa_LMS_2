@@ -97,6 +97,27 @@ export async function setTeamAccess(userId: string, on: boolean) {
 }
 
 /**
+ * Admins block a spam or fake account: it can't sign in (Supabase ban) and is taken off the marketing list.
+ * Nothing is deleted, so it can be unblocked later.
+ */
+export async function setBlocked(userId: string, block: boolean) {
+  const admin = await requireRole(["admin"]);
+  if (userId === admin.id) return;
+  const db = createAdminClient();
+  const { data: roles } = await db.from("user_roles").select("role").eq("user_id", userId);
+  if (block && (roles ?? []).some((r) => r.role !== "student")) return; // never block staff or instructors from here
+  const { error } = await db.auth.admin.updateUserById(userId, { ban_duration: block ? "876000h" : "none" });
+  if (error) throw new Error(error.message);
+  if (block) {
+    await db.from("profiles").update({ marketing_opt_in: false }).eq("id", userId);
+    await syncEmailContact(userId).catch(() => {});
+  }
+  await db.from("audit_log").insert({ actor_id: admin.id, action: block ? "account.blocked" : "account.unblocked", entity: "profiles", entity_id: userId });
+  revalidatePath(`/admin/customers/${userId}`);
+  revalidatePath("/admin/customers");
+}
+
+/**
  * Why an account can't be deleted (empty = it can). Only stray or mistaken logins can go: anything with a purchase,
  * course access, credit, certificates, a review, an instructor or affiliate profile, or a team role must stay.
  */

@@ -1,4 +1,5 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, after, type NextRequest } from "next/server";
+import { welcomeIfJustConfirmed } from "@/lib/email/events";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 
@@ -17,14 +18,16 @@ export async function GET(request: NextRequest) {
   const tokenHash = url.searchParams.get("token_hash");
   const type = url.searchParams.get("type") as EmailOtpType | null;
   if (tokenHash && type && ["signup", "email", "magiclink", "recovery", "invite", "email_change"].includes(type)) {
-    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
+    const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
+    if (!error) after(() => welcomeIfJustConfirmed(data.user));
     if (!error) return NextResponse.redirect(new URL(type === "recovery" ? "/dashboard/settings?reset=1" : next, url.origin));
     return NextResponse.redirect(new URL("/users/sign_in?error=link", url.origin));
   }
 
   const code = url.searchParams.get("code");
   if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    if (!error) after(() => welcomeIfJustConfirmed(data.user));
     if (!error) return NextResponse.redirect(new URL(next, url.origin));
     // opened on a different device/browser: the email itself is verified, they just need to sign in here
     if (error.code === "bad_code_verifier" || /code verifier/i.test(error.message)) {

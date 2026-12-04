@@ -6,10 +6,12 @@ import { resendConfirmation, type AuthState } from "./actions";
 type Field = { name: string; label: string; type?: string; required?: boolean; autoComplete?: string; defaultValue?: string };
 type Check = { name: string; label: string; defaultChecked?: boolean; /** small and below the button */ subtle?: boolean };
 
-export function AuthForm({ action, fields, submit, next, checks = [], conversion }: {
+export function AuthForm({ action, fields, submit, next, checks = [], conversion, startedAt }: {
   action: (s: AuthState, f: FormData) => Promise<AuthState>; fields: Field[]; submit: string; next?: string; checks?: Check[];
   /** ad conversion to record when the form succeeds (sign-up) */
   conversion?: "signup";
+  /** when the page was served (ms): turns on the anti-bot fields (hidden "website" trap + time taken to fill in) */
+  startedAt?: number;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
 
@@ -37,6 +39,15 @@ export function AuthForm({ action, fields, submit, next, checks = [], conversion
         <label key={c.name} className="flex items-start gap-2 text-sm text-ink/80"><input type="checkbox" name={c.name} defaultChecked={c.defaultChecked} className="mt-1" />{c.label}</label>
       ))}
       {next && <input type="hidden" name="next" value={next} />}
+      {startedAt && (
+        <>
+          <input type="hidden" name="started_at" value={startedAt} />
+          {/* people never see or fill this; bots that fill every field do */}
+          <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+            <label>Website<input type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" /></label>
+          </div>
+        </>
+      )}
       {state?.error && <p className="text-sm text-danger">{state.error}</p>}
       {state?.resend && state.email && <Resend email={state.email} next={next} />}
       {state?.message && <p className="text-sm text-success">{state.message}</p>}

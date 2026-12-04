@@ -6,6 +6,7 @@ import { formatDate, SESSION_ZONES, sessionDay, sessionTimes } from "@/lib/forma
 import { sendEmail } from "./send";
 import * as T from "./templates";
 import { adminRecipients, notifyAdmins } from "@/lib/admin-notify";
+import { trustFlags } from "@/lib/signup-trust";
 import { SELLER_TAX_ID_LABEL, sellerOfOrder } from "@/lib/sellers";
 
 const site = () => env.siteUrl.replace(/\/$/, "");
@@ -21,12 +22,24 @@ export async function sendWelcome(userId: string) {
   if (!p?.email) return;
   const t = T.welcomeEmail({ name: p.full_name, dashboardUrl: `${site()}/dashboard`, coursesUrl: `${site()}/pages/paid-courses` });
   await sendEmail({ ...t, to: p.email, template: "welcome", ref: userId });
+  const warn = trustFlags({ email: p.email, full_name: p.full_name }).filter((f) => f.tone === "bad" || f.key === "masked");
   await notifyAdmins({
     kind: "signup", ref: userId,
-    subject: `New sign-up: ${p.full_name || p.email}`, heading: "Someone just created an account",
-    body: `${p.full_name || "A new customer"} (${p.email}) signed up on fincoursa.com.`,
+    subject: `New sign-up${warn.length ? " (check)" : ""}: ${p.full_name || p.email}`, heading: "Someone just created an account",
+    body: `${p.full_name || "A new customer"} (${p.email}) signed up on fincoursa.com.`
+      + (warn.length ? `\n\nWorth a look: ${warn.map((f) => `${f.label}. ${f.hint}`).join(" ")} You can block the account from its page if it's spam.` : ""),
     cta: { label: "Open customer", url: `${site()}/admin/customers/${userId}` },
   });
+}
+
+/**
+ * Called when someone opens an email link. If that just confirmed their address (a new account), send the
+ * welcome email and tell the admins. Old accounts signing in by link are skipped; each email goes once only.
+ */
+export async function welcomeIfJustConfirmed(u: { id: string; email_confirmed_at?: string | null } | null | undefined) {
+  if (!u?.email_confirmed_at) return;
+  if (Date.now() - new Date(u.email_confirmed_at).getTime() > 15 * 60_000) return;
+  await sendWelcome(u.id);
 }
 
 /** Receipt with VAT breakdown and a link to the printable (tax) invoice. Safe to call more than once. */
