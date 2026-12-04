@@ -32,6 +32,16 @@ export async function sendWelcome(userId: string) {
   });
 }
 
+/**
+ * Called when someone opens an email link. If that just confirmed their address (a new account), send the
+ * welcome email and tell the admins. Old accounts signing in by link are skipped; each email goes once only.
+ */
+export async function welcomeIfJustConfirmed(u: { id: string; email_confirmed_at?: string | null } | null | undefined) {
+  if (!u?.email_confirmed_at) return;
+  if (Date.now() - new Date(u.email_confirmed_at).getTime() > 15 * 60_000) return;
+  await sendWelcome(u.id);
+}
+
 /** Receipt with VAT breakdown and a link to the printable (tax) invoice. Safe to call more than once. */
 export async function sendReceipt(orderId: string) {
   const db = createAdminClient();

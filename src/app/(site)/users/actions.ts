@@ -140,7 +140,9 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
       await createAdminClient().from("profiles").update({ marketing_opt_in: true }).eq("id", userId);
       after(() => syncEmailContact(userId)); // add them to the Resend list
     }
-    after(() => sendWelcome(userId)); // after the response, so sign-up stays fast
+    // already confirmed (rare: when email confirmation is off): welcome now. Otherwise the welcome email and the
+    // admin alert wait until they click the confirmation link (auth/confirm, auth/callback), so unverified sign-ups stay quiet.
+    if (data.session) after(() => sendWelcome(userId));
     await attributeSignup(userId).catch(() => {}); // which campaign brought them (Admin → Marketing)
   }
   if (!data.session) return { done: true, email, message: CHECK_EMAIL(email), resend: true };
