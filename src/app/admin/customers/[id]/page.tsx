@@ -6,7 +6,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { formatMoney } from "@/lib/money";
 import { ALL_COUNTRIES, countryName, formatDate, nowMs } from "@/lib/format";
 import { Card, Progress, Stat } from "@/components/dash/Stat";
-import { deleteAccount, deleteBlockers, grantCourse, removeAccess, restoreAccess, setAccessUntil, setTeamAccess, updateStudentProfile } from "../actions";
+import { deleteAccount, deleteBlockers, grantCourse, removeAccess, restoreAccess, setAccessUntil, setBlocked, setTeamAccess, updateStudentProfile } from "../actions";
+import { trustFlags } from "@/lib/signup-trust";
 import { grantReviewBonus, hideReview, rejectReview } from "../../credit/actions";
 import { getCashbackSettings } from "@/lib/cashback";
 
@@ -33,6 +34,11 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
     db.from("courses").select("id, title, status").neq("status", "archived").order("sort_order"),
   ]);
   if (!s) notFound();
+  const { data: authUser } = await db.auth.admin.getUserById(id);
+  const au = authUser?.user;
+  const flags = trustFlags({ ...s, email_confirmed_at: au ? au.email_confirmed_at ?? null : undefined, banned_until: au?.banned_until });
+  const blocked = flags.some((f) => f.key === "blocked");
+  const isStaff = (s.roles ?? []).some((r: string) => r !== "student");
   const { data: reviews } = await db.from("course_reviews").select("id, order_id, rating, feedback, review, can_publish, status, created_at").eq("user_id", id);
   const reviewFor = new Map((reviews ?? []).map((r) => [r.order_id, r]));
   // cashback and credit: every grant, and where it was spent
@@ -81,6 +87,9 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           <span className={`rounded-full px-2.5 py-0.5 ${s.marketing_opt_in ? "bg-success/15 text-success" : "bg-surface text-muted"}`}>
             {s.marketing_opt_in ? "Receives updates" : "No updates"}
           </span>
+          {flags.map((f) => (
+            <span key={f.key} title={f.hint} className={`rounded-full px-2.5 py-0.5 font-medium ${f.tone === "bad" ? "bg-danger/10 text-danger" : f.tone === "warn" ? "bg-warning/15 text-warning" : "bg-success/15 text-success"}`}>{f.label}</span>
+          ))}
         </div>
       </div>
 
@@ -274,6 +283,32 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           </form>
           <p className="mt-3 text-xs text-muted">The email address is the customer&apos;s login, so they change it themselves in Settings.</p>
         </Card>
+      )}
+
+      {(flags.some((f) => f.tone !== "good") || blocked) && (
+        <div id="trust" className="scroll-mt-24">
+          <Card title="Is this a real customer?">
+            <div className="grid gap-3 text-sm">
+              <ul className="grid gap-1">
+                {flags.filter((f) => f.tone !== "good" || f.key === "paid").map((f) => <li key={f.key}><span className="font-medium">{f.label}:</span> <span className="text-muted">{f.hint}</span></li>)}
+              </ul>
+              {isAdmin && me.id !== id && (blocked || !isStaff) && (
+                <form action={setBlocked.bind(null, id, !blocked)} className="grid gap-2">
+                  <p className="text-muted">
+                    {blocked
+                      ? "This account is blocked: it can't sign in and gets no marketing emails. Its orders and history are kept."
+                      : "Spam or fake? Blocking stops it signing in and takes it off the marketing list. Nothing is deleted, and you can unblock it any time."}
+                  </p>
+                  <div>
+                    <button className={`rounded-full border px-4 py-2 text-xs font-semibold ${blocked ? "border-line hover:border-ink" : "border-danger text-danger hover:bg-danger/5"}`}>
+                      {blocked ? "Unblock account" : "Block account"}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </Card>
+        </div>
       )}
 
       {me.roles.includes("admin") && me.id !== id && !(s.roles ?? []).includes("admin") && (

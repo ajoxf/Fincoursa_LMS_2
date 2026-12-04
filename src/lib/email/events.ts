@@ -6,6 +6,7 @@ import { formatDate, SESSION_ZONES, sessionDay, sessionTimes } from "@/lib/forma
 import { sendEmail } from "./send";
 import * as T from "./templates";
 import { adminRecipients, notifyAdmins } from "@/lib/admin-notify";
+import { trustFlags } from "@/lib/signup-trust";
 import { SELLER_TAX_ID_LABEL, sellerOfOrder } from "@/lib/sellers";
 
 const site = () => env.siteUrl.replace(/\/$/, "");
@@ -21,10 +22,12 @@ export async function sendWelcome(userId: string) {
   if (!p?.email) return;
   const t = T.welcomeEmail({ name: p.full_name, dashboardUrl: `${site()}/dashboard`, coursesUrl: `${site()}/pages/paid-courses` });
   await sendEmail({ ...t, to: p.email, template: "welcome", ref: userId });
+  const warn = trustFlags({ email: p.email, full_name: p.full_name }).filter((f) => f.tone === "bad" || f.key === "masked");
   await notifyAdmins({
     kind: "signup", ref: userId,
-    subject: `New sign-up: ${p.full_name || p.email}`, heading: "Someone just created an account",
-    body: `${p.full_name || "A new customer"} (${p.email}) signed up on fincoursa.com.`,
+    subject: `New sign-up${warn.length ? " (check)" : ""}: ${p.full_name || p.email}`, heading: "Someone just created an account",
+    body: `${p.full_name || "A new customer"} (${p.email}) signed up on fincoursa.com.`
+      + (warn.length ? `\n\nWorth a look: ${warn.map((f) => `${f.label}. ${f.hint}`).join(" ")} You can block the account from its page if it's spam.` : ""),
     cta: { label: "Open customer", url: `${site()}/admin/customers/${userId}` },
   });
 }

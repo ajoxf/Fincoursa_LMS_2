@@ -10,6 +10,7 @@ import { env } from "@/lib/env";
 import { allow, clientIp, LIMITS, TOO_MANY } from "@/lib/rate-limit";
 import { sendPasswordReset, sendSignInLink, sendSignupConfirmation, sendWelcome } from "@/lib/email/events";
 import { syncEmailContact } from "@/lib/email-list";
+import { badNameReason, isDisposableEmail } from "@/lib/signup-trust";
 
 export type AuthState = { error?: string; message?: string; done?: boolean; email?: string; resend?: boolean } | null;
 
@@ -64,9 +65,22 @@ const signUpSchema = z.object({
   password: z.string().min(8, "Password must be at least 8 characters"),
 });
 
+/** Bots fill every field (including the hidden "website" one) and submit within a second or two of loading the page. */
+const MIN_FILL_MS = 3000;
+
 export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
   const parsed = signUpSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const startedAt = Number(form.get("started_at"));
+  if (String(form.get("website") ?? "") !== "" || (startedAt > 0 && Date.now() - startedAt < MIN_FILL_MS)) {
+    // looks like a bot: pretend it worked so it learns nothing, and create no account
+    console.warn("[auth] sign-up dropped as a bot", { email: parsed.data.email });
+    const email = parsed.data.email.toLowerCase();
+    return { done: true, email, message: CHECK_EMAIL(email) };
+  }
+  if (isDisposableEmail(parsed.data.email)) return { error: "Please use your regular email address. Temporary inboxes can't receive your receipts and course emails." };
+  const nameProblem = badNameReason(parsed.data.full_name);
+  if (nameProblem) return { error: nameProblem };
   if (!(await allow("signup", await clientIp(), LIMITS.signUp.limit, LIMITS.signUp.window))) return { error: TOO_MANY };
   const next = safeNext(form.get("next"));
   const email = parsed.data.email.toLowerCase();

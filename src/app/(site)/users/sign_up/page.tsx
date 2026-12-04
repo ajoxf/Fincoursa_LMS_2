@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AuthForm } from "../AuthForm";
 import { signUp } from "../actions";
+import { nowMs } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Create account" };
 
@@ -17,7 +18,7 @@ export default async function SignUpPage({ searchParams }: PageProps<"/users/sig
           chart questions included, each with a worked explanation. No payment needed.</p>
       )}
       <div className="mt-8">
-        <AuthForm action={signUp} conversion="signup" next={typeof next === "string" ? next : undefined} submit="Create account" fields={[
+        <AuthForm action={signUp} conversion="signup" startedAt={nowMs()} next={typeof next === "string" ? next : undefined} submit="Create account" fields={[
           { name: "full_name", label: "Full name", required: true, autoComplete: "name" },
           { name: "email", label: "Email", type: "email", required: true, autoComplete: "email" },
           { name: "password", label: "Password", type: "password", required: true, autoComplete: "new-password" },
