@@ -11,6 +11,8 @@ export type EmailDesign = {
   id: string; name: string; description: string | null; default_subject: string | null;
   html: string; text_body: string; status: "draft" | "approved" | "retired"; sort: number;
   approved_at: string | null; created_at: string;
+  /** images to share on WhatsApp (downloaded from Admin -> Emails -> Designs) and the caption to send with them */
+  whatsapp_images?: { url: string; label?: string }[] | null; whatsapp_caption?: string | null;
 };
 
 export async function listDesigns(opts: { approvedOnly?: boolean } = {}): Promise<EmailDesign[]> {
