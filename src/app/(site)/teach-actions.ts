@@ -12,27 +12,39 @@ const schema = z.object({
   email: z.email().max(320),
   expertise: z.string().trim().min(2).max(200),
   role: z.string().trim().max(200).optional(),
-  linkedin: z.string().trim().max(300).optional(),
+  linkedin: z.string().trim().min(1).max(300),
   message: z.string().trim().max(3000).optional(),
   website: z.string().max(0).optional(), // honeypot
 });
+
+/** "linkedin.com/in/name", "https://uk.linkedin.com/in/name/" → "https://www.linkedin.com/in/name"; null when not a LinkedIn profile. */
+function linkedInProfile(raw: string): string | null {
+  let url: URL;
+  try { url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); } catch { return null; }
+  const host = url.hostname.toLowerCase();
+  if (host !== "linkedin.com" && !host.endsWith(".linkedin.com")) return null;
+  const path = url.pathname.replace(/\/+$/, "");
+  return /^\/(in|pub)\/[^/]+/i.test(path) ? `https://www.linkedin.com${path}`.slice(0, 300) : null;
+}
 
 export type TeachState = { ok: boolean; error?: string } | null;
 
 /** "Teach on FinCoursa": a subject matter expert offering to host a course. Saved with the other enquiries (Admin → Leads). */
 export async function submitTeachEnquiry(_: TeachState, form: FormData): Promise<TeachState> {
   const parsed = schema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { ok: false, error: "Please add your name, email and the subject you would teach." };
+  if (!parsed.success) return { ok: false, error: "Please add your name, email, the subject you would teach and your LinkedIn profile." };
   if (!isSupabaseConfigured) return { ok: false, error: "The form isn't connected yet." };
   if (!(await allow("contact", await clientIp(), LIMITS.contact.limit, LIMITS.contact.window))) return { ok: false, error: TOO_MANY };
   if (parsed.data.website) return { ok: true }; // a bot filled the hidden field
   const d = parsed.data;
+  const linkedin = linkedInProfile(d.linkedin);
+  if (!linkedin) return { ok: false, error: "Please add your LinkedIn profile link, e.g. https://www.linkedin.com/in/your-name." };
   if (isDisposableEmail(d.email)) return { ok: false, error: "Please use your regular email address." };
   const country = ((await headers()).get("x-vercel-ip-country") || "").toUpperCase() || null;
   const message = [
     `Subject they would teach: ${d.expertise}`,
     d.role ? `Current role: ${d.role}` : null,
-    d.linkedin ? `LinkedIn: ${d.linkedin}` : null,
+    `LinkedIn: ${linkedin}`,
     d.message ? `\n${d.message}` : null,
   ].filter(Boolean).join("\n");
   const { data: row, error } = await createAdminClient().from("contact_requests")

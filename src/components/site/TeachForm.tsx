@@ -17,7 +17,7 @@ export function TeachForm() {
       <input name="email" type="email" required placeholder="Email address" aria-label="Email address" autoComplete="email" className={field} />
       <input name="expertise" required placeholder="Subject you would teach, e.g. Options strategies" aria-label="Subject you would teach" className={`${field} sm:col-span-2`} />
       <input name="role" placeholder="Current role and firm (optional)" aria-label="Current role and firm" className={field} />
-      <input name="linkedin" type="url" placeholder="LinkedIn profile (optional)" aria-label="LinkedIn profile" className={field} />
+      <input name="linkedin" type="text" inputMode="url" required placeholder="LinkedIn profile, e.g. linkedin.com/in/your-name" aria-label="LinkedIn profile" className={field} />
       <textarea name="message" rows={3} placeholder="A line or two about your experience (optional)" aria-label="About your experience" className={`${field} sm:col-span-2`} />
       <input name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
       {state?.error && <p role="alert" className="text-sm text-danger sm:col-span-2">{state.error}</p>}
