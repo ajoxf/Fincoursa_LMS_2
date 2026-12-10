@@ -11,6 +11,7 @@ import { ALL_COUNTRIES, countryName, formatDate, nowIso } from "@/lib/format";
 import { PayButton } from "./PayButton";
 import { startCheckout } from "./actions";
 import { accessLabel, getBundle, getCourse } from "@/lib/catalog";
+import { needsContact } from "@/lib/contact";
 
 export const metadata: Metadata = { title: "Checkout", robots: { index: false } };
 
@@ -30,7 +31,7 @@ export default async function CheckoutPage({ searchParams }: PageProps<"/checkou
   const user = await requireUser(`/checkout?${qs}`);
 
   const h = await headers();
-  const { data: profile } = await (await createClient()).from("profiles").select("country_code").eq("id", user.id).maybeSingle();
+  const { data: profile } = await (await createClient()).from("profiles").select("country_code, whatsapp_number, linkedin_url").eq("id", user.id).maybeSingle();
   const country = (one("country") ?? profile?.country_code ?? h.get("x-vercel-ip-country") ?? "AE").toUpperCase();
 
   const company = one("company") ?? "";
@@ -59,6 +60,9 @@ export default async function CheckoutPage({ searchParams }: PageProps<"/checkou
     redirect(quote.item.kind === "course" ? `/learn/${quote.item.slug}` : "/dashboard");
   }
 
+  // live masterclasses: a WhatsApp number (required) to add the student to the course community, LinkedIn optional
+  const contactNeeded = await needsContact(quote.item.courseIds);
+  const contactErr = one("contact_err");
   const gateways = quote.totalMinor > 0 ? await gatewaysFor(country, quote.currency) : [];
   const ref = (await cookies()).get("fc_ref")?.value;
   const m = (n: number) => formatMoney(n, quote.currency);
@@ -141,6 +145,21 @@ export default async function CheckoutPage({ searchParams }: PageProps<"/checkou
             <input type="hidden" name="tax_id" value={taxId} />
             <input type="hidden" name="use_credit" value={useCredit ? "1" : "0"} />
             <input type="hidden" name="price" value={quote.accessUntil ? quote.item.priceId : ""} />
+            {contactNeeded && (
+              <fieldset className="grid gap-3 rounded-lg border border-line p-4">
+                <legend className="px-1 text-sm font-medium text-ink">Your contact details for the masterclass</legend>
+                <label className="grid gap-1.5 text-sm text-ink/80">WhatsApp number (with country code)
+                  <input name="whatsapp" type="tel" required autoComplete="tel" inputMode="tel" defaultValue={one("whatsapp") ?? profile?.whatsapp_number ?? ""}
+                    placeholder="+971 50 123 4567" pattern="\s*(\+|00)[0-9][0-9\s\(\)\.\-]{6,22}" title="Start with + and your country code, e.g. +971 50 123 4567" className={field} />
+                </label>
+                <label className="grid gap-1.5 text-sm text-ink/80">LinkedIn profile <span className="text-xs text-muted">(optional)</span>
+                  <input name="linkedin" type="url" inputMode="url" defaultValue={one("linkedin") ?? profile?.linkedin_url ?? ""} placeholder="https://www.linkedin.com/in/your-name" className={field} />
+                </label>
+                {contactErr === "whatsapp" && <p role="alert" className="text-sm text-danger">Please enter your WhatsApp number with the country code, starting with +, e.g. +971 50 123 4567.</p>}
+                {contactErr === "linkedin" && <p role="alert" className="text-sm text-danger">That doesn&apos;t look like a LinkedIn profile link. Use one like https://www.linkedin.com/in/your-name, or leave it blank.</p>}
+                <p className="text-xs text-muted">We use your WhatsApp number only to add you to the course&apos;s WhatsApp Community and for session reminders. You can change these details in Settings.</p>
+              </fieldset>
+            )}
             {quote.totalMinor === 0 ? (
               <PayButton>Complete enrollment</PayButton>
             ) : gateways.length === 0 ? (

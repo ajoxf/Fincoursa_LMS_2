@@ -16,6 +16,7 @@ import { attributionFor } from "@/lib/attribution";
 import { alertOrderProblem } from "@/lib/alerts";
 import { testPaymentsAllowed } from "@/lib/payments/gateways/manual";
 import { sellerSnapshot } from "@/lib/sellers";
+import { needsContact, normaliseLinkedIn, normaliseWhatsApp } from "@/lib/contact";
 
 export async function startCheckout(form: FormData) {
   const s = (k: string) => (String(form.get(k) ?? "").trim() || undefined);
@@ -39,6 +40,19 @@ export async function startCheckout(form: FormData) {
     && !(until && e.expires_at && new Date(e.expires_at).getTime() < until));
   if (quote.item.courseIds.length && active.length >= quote.item.courseIds.length) {
     redirect(quote.item.kind === "course" ? `/learn/${quote.item.slug}` : "/dashboard");
+  }
+
+  // Live masterclass: WhatsApp number required (to add them to the course community), LinkedIn optional
+  if (await needsContact(quote.item.courseIds)) {
+    const whatsapp = normaliseWhatsApp(s("whatsapp"));
+    const linkedin = normaliseLinkedIn(s("linkedin"));
+    const problem = !whatsapp ? "whatsapp" : linkedin === "invalid" ? "linkedin" : null;
+    if (problem) {
+      const back = new URLSearchParams({ [quote.item.kind]: quote.item.slug, contact_err: problem });
+      for (const k of ["country", "coupon", "company", "tax_id", "use_credit", "price", "whatsapp", "linkedin"]) { const v = s(k); if (v) back.set(k, v.slice(0, 300)); }
+      redirect(`/checkout?${back.toString()}`);
+    }
+    await db.from("profiles").update({ whatsapp_number: whatsapp, linkedin_url: linkedin }).eq("id", user.id);
   }
 
   // Pressed Pay again for the same thing (refresh, back button, second tab)? Reuse that payment, don't start a new one.
