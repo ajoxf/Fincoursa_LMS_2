@@ -8,6 +8,7 @@ const links = [
   { href: "/pages/paid-courses", label: "Courses" },
   { href: "/pages/instructors", label: "Instructors" },
   { href: "/pages/institutions", label: "For Institutions" },
+  { href: "/#teach", label: "Teach on FinCoursa" },
   { href: "/pages/contact-us", label: "Contact" },
 ];
 
