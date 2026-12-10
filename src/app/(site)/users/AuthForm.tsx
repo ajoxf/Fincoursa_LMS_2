@@ -1,5 +1,6 @@
 "use client";
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
+import Script from "next/script";
 import { TrackConversion } from "@/components/site/Tracking";
 import { resendConfirmation, type AuthState } from "./actions";
 
@@ -14,6 +15,11 @@ export function AuthForm({ action, fields, submit, next, checks = [], conversion
   startedAt?: number;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
+  // Cloudflare Turnstile on sign-up, when its site key is set. Each token works once, so reset after every try.
+  const turnstileKey = startedAt ? process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY : undefined;
+  useEffect(() => {
+    if (turnstileKey && state?.error) (window as unknown as { turnstile?: { reset: () => void } }).turnstile?.reset();
+  }, [state, turnstileKey]);
 
   // after sign-up: no form to press again, just where to look and a way to get another email
   if (state?.done) {
@@ -46,6 +52,12 @@ export function AuthForm({ action, fields, submit, next, checks = [], conversion
           <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
             <label>Website<input type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" /></label>
           </div>
+        </>
+      )}
+      {turnstileKey && (
+        <>
+          <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer strategy="afterInteractive" />
+          <div className="cf-turnstile min-h-[65px]" data-sitekey={turnstileKey} data-theme="light" data-size="flexible" />
         </>
       )}
       {state?.error && <p className="text-sm text-danger">{state.error}</p>}

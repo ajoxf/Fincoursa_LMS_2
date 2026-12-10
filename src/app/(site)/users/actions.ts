@@ -11,6 +11,7 @@ import { allow, clientIp, LIMITS, TOO_MANY } from "@/lib/rate-limit";
 import { sendPasswordReset, sendSignInLink, sendSignupConfirmation, sendWelcome } from "@/lib/email/events";
 import { syncEmailContact } from "@/lib/email-list";
 import { badNameReason, isDisposableEmail } from "@/lib/signup-trust";
+import { verifyTurnstile } from "@/lib/turnstile";
 
 export type AuthState = { error?: string; message?: string; done?: boolean; email?: string; resend?: boolean } | null;
 
@@ -81,7 +82,12 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
   if (isDisposableEmail(parsed.data.email)) return { error: "Please use your regular email address. Temporary inboxes can't receive your receipts and course emails." };
   const nameProblem = badNameReason(parsed.data.full_name);
   if (nameProblem) return { error: nameProblem };
-  if (!(await allow("signup", await clientIp(), LIMITS.signUp.limit, LIMITS.signUp.window))) return { error: TOO_MANY };
+  const ip = await clientIp();
+  if (!(await allow("signup", ip, LIMITS.signUp.limit, LIMITS.signUp.window))) return { error: TOO_MANY };
+  // Cloudflare Turnstile (when its keys are set): a quick, mostly invisible "are you human" check
+  if (!(await verifyTurnstile(String(form.get("cf-turnstile-response") ?? "") || null, ip))) {
+    return { error: "Please complete the security check, then press Create account again." };
+  }
   const next = safeNext(form.get("next"));
   const email = parsed.data.email.toLowerCase();
   let data: { user: { id: string; identities?: unknown[] | null } | null; session: unknown };

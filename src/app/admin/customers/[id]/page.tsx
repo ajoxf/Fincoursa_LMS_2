@@ -34,6 +34,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
     db.from("courses").select("id, title, status").neq("status", "archived").order("sort_order"),
   ]);
   if (!s) notFound();
+  const { data: contact } = await db.from("profiles").select("whatsapp_number, linkedin_url").eq("id", id).maybeSingle();
   const { data: authUser } = await db.auth.admin.getUserById(id);
   const au = authUser?.user;
   const flags = trustFlags({ ...s, email_confirmed_at: au ? au.email_confirmed_at ?? null : undefined, banned_until: au?.banned_until });
@@ -82,6 +83,13 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           {s.country_code && ` · ${countryName(s.country_code)}`} · joined {formatDate(s.created_at, "long")}
           {s.last_sign_in_at && ` · last signed in ${formatDate(s.last_sign_in_at)}`}
         </p>
+        {(contact?.whatsapp_number || contact?.linkedin_url) && (
+          <p className="mt-1 text-sm text-muted">
+            {contact.whatsapp_number && <>WhatsApp <a href={`https://wa.me/${contact.whatsapp_number.replace("+", "")}`} target="_blank" rel="noopener noreferrer" className="underline">{contact.whatsapp_number}</a></>}
+            {contact.whatsapp_number && contact.linkedin_url && " · "}
+            {contact.linkedin_url && <a href={contact.linkedin_url} target="_blank" rel="noopener noreferrer" className="underline">LinkedIn profile</a>}
+          </p>
+        )}
         <div className="mt-2 flex flex-wrap gap-2 text-xs">
           {(s.roles ?? []).map((r: string) => <span key={r} className="rounded-full bg-surface px-2.5 py-0.5 capitalize">{r}</span>)}
           <span className={`rounded-full px-2.5 py-0.5 ${s.marketing_opt_in ? "bg-success/15 text-success" : "bg-surface text-muted"}`}>
