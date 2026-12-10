@@ -10,6 +10,7 @@ import { Faq } from "@/components/site/Faq";
 import { IntroVideo } from "@/components/site/IntroVideoButton";
 import { BundleTile } from "@/components/site/BundleTile";
 import { getBranding, getHomeContent, getIntroVideo } from "@/lib/site-settings";
+import { TeachForm } from "@/components/site/TeachForm";
 
 export default async function HomePage() {
   const [courses, bundles, faculty, all, intro] = await Promise.all([getCourses({ featured: true }), getListedBundles(), getInstructors(), getCourses(), getIntroVideo()]);
@@ -125,6 +126,22 @@ export default async function HomePage() {
         <div className="fc-container py-24">
           <div className="text-center"><span className="fc-pill">FAQ</span></div>
           <div className="mx-auto mt-14 max-w-[780px]"><Faq items={t.faq} /></div>
+        </div>
+      </section>
+
+      {/* 9. Teach on FinCoursa: subject matter experts and practitioners who'd like to host a course */}
+      <section id="teach" className="scroll-mt-24 bg-surface-dark">
+        <div className="fc-container grid gap-10 py-20 lg:grid-cols-[1fr_1.15fr] lg:items-start">
+          <div>
+            <span className="fc-pill fc-pill-dark">Teach on FinCoursa</span>
+            <h2 className="fc-h2 mt-4 text-white">Are you a subject matter expert?</h2>
+            <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/80">
+              Practitioners and charterholders host live masterclasses and courses on FinCoursa. If you&apos;d like to teach, tell us a little about
+              yourself and the subject you have in mind. We&apos;ll get back to you within a few working days.
+            </p>
+            <Link href="/pages/contact-us" className="mt-5 inline-block text-sm text-white/70 underline underline-offset-4 hover:text-white">Prefer to talk first? Contact us</Link>
+          </div>
+          <TeachForm />
         </div>
       </section>
     </>
