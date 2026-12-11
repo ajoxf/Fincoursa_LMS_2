@@ -79,6 +79,10 @@ export default async function CoursePage({ params }: PageProps<"/courses/[slug]"
   const offerLines = !enrollment && !comingSoon ? course.highlights.filter(isOffer).map((h) => h.replace(/^offer:\s*/i, "")) : [];
   // "Note:" lines are footnotes under the price panel (e.g. conditions of an offer), not part of "What's included"
   const isNote = (h: string) => /^note:\s*/i.test(h);
+  // "disclaimer: …" lines: shown to everyone in a box below the course description (e.g. instructor views, not financial advice)
+  const isDisclaimer = (h: string) => /^disclaimer:\s*/i.test(h);
+  const disclaimers = course.highlights.filter(isDisclaimer).map((h) => h.replace(/^disclaimer:\s*/i, ""));
+  const included = course.highlights.filter((h) => !isNote(h) && !isDisclaimer(h)).map((h) => h.replace(/^offer:\s*/i, ""));
   const noteLines = !enrollment && !comingSoon ? course.highlights.filter(isNote).map((h) => h.replace(/^note:\s*/i, "")) : [];
   // extra cashback for feedback and a review, shown when it's more than the standard rate
   const cbPct = cbLabel?.endsWith("%") ? Number(cbLabel.replace("%", "")) : null;
@@ -260,11 +264,11 @@ export default async function CoursePage({ params }: PageProps<"/courses/[slug]"
                 </div>
               </div>
             )}
-            {course.highlights.length > 0 && (
+            {included.length > 0 && (
               <div className="mb-16 rounded-2xl border border-accent bg-black p-6 text-white md:p-8">
                 <p className="text-sm font-medium uppercase tracking-[0.14em] text-accent">What&apos;s included</p>
                 <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {course.highlights.filter((h) => !/^note:\s*/i.test(h)).map((h) => h.replace(/^offer:\s*/i, "")).map((h) => (
+                  {included.map((h) => (
                     <li key={h} className="flex items-start gap-3 text-[15px]">
                       <span aria-hidden className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent">
                         <svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 5.2 4.1 7.2 8 3" fill="none" stroke="#101827" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -276,6 +280,12 @@ export default async function CoursePage({ params }: PageProps<"/courses/[slug]"
             )}
             {(course.subtitle || course.description) && (
               <p className="text-2xl font-light leading-snug tracking-tight text-ink md:text-[26px]">{course.subtitle || course.description}</p>
+            )}
+            {disclaimers.length > 0 && (
+              <aside aria-label="Disclaimer" className="mt-10 rounded-2xl border border-line bg-white p-6 text-sm leading-relaxed text-ink/80">
+                <p className="text-xs font-medium uppercase tracking-[0.14em] text-ink">Disclaimer</p>
+                {disclaimers.map((d) => <p key={d} className="mt-2">{d}</p>)}
+              </aside>
             )}
             {reviews.length > 0 && (
               <div className="mt-20">
