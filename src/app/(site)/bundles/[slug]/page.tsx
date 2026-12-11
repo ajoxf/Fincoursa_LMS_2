@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { headers } from "next/headers";
 import { accessLabel, getBundle } from "@/lib/catalog";
 import { CourseCard } from "@/components/site/CourseCard";
 import { SectionHeading } from "@/components/site/SectionHeading";
@@ -29,7 +30,7 @@ export default async function BundlePage({ params }: PageProps<"/bundles/[slug]"
   if (!bundle) notFound();
   // CMT Level I / II programmes: the curriculum outline (sections and their sub-sections)
   const curriculum = cmtCurriculumFor(bundle.slug);
-  const notOpen = !bundle.comingSoon && !bundle.isFree && Boolean(bundle.price) && !(await paymentsOpen(bundle.price!.currency));
+  const notOpen = !bundle.comingSoon && !bundle.isFree && Boolean(bundle.price) && !(await paymentsOpen(bundle.price!.currency, (await headers()).get("x-vercel-ip-country")));
   const hours = Math.round((bundle.totalMinutes / 60) * 10) / 10;
   return (
     <>

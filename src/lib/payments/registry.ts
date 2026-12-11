@@ -142,12 +142,14 @@ export async function gatewaysFor(country: string | null, currency: string): Pro
 }
 
 /**
- * Can anyone pay online in this currency right now? True when at least one active route (for any country)
- * points at a provider with keys that isn't paused. Until then the site shows "Enrolment opens soon".
+ * Can this visitor pay online in this currency right now? True when an active route for their country (or for
+ * every country) points at a provider with keys that isn't paused. Otherwise the site shows "Enrolment opens soon".
+ * Without a country (unknown location) any route counts.
  */
-export const paymentsOpen = cache(async (currency: string): Promise<boolean> => {
-  const { data: routes } = await createAdminClient().from("payment_routes").select("gateway, currency").eq("is_active", true);
-  for (const id of new Set((routes ?? []).filter((r) => !r.currency || r.currency === currency).map((r) => r.gateway as string))) {
+export const paymentsOpen = cache(async (currency: string, country?: string | null): Promise<boolean> => {
+  const { data: routes } = await createAdminClient().from("payment_routes").select("gateway, currency, country_code").eq("is_active", true);
+  const cc = country?.toUpperCase() || null;
+  for (const id of new Set((routes ?? []).filter((r) => (!r.currency || r.currency === currency) && (!cc || !r.country_code || r.country_code === cc)).map((r) => r.gateway as string))) {
     const g = await resolveGateway(id);
     if (!g || (g.currencies && !g.currencies.includes(currency))) continue;
     if (isReady(g, await gatewayConfig(id))) return true;

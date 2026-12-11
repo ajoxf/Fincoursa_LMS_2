@@ -137,6 +137,11 @@ export default async function CheckoutPage({ searchParams }: PageProps<"/checkou
 
           <form action={startCheckout} className="grid gap-4 rounded-2xl bg-white p-6 md:p-8">
             <p className="text-sm font-medium uppercase tracking-[0.14em] text-ink">2 · Payment</p>
+            {one("pay_err") === "1" && (
+              <p role="alert" className="rounded-lg bg-danger/10 p-4 text-sm text-danger">
+                We couldn&apos;t open the payment page, and you have not been charged. Please try again in a moment{gateways.length > 1 ? " or choose another payment method" : ""}. If it keeps happening, email team@fincoursa.com and we&apos;ll help you enrol. Our team has been notified.
+              </p>
+            )}
             <input type="hidden" name="course" value={courseSlug ?? ""} />
             <input type="hidden" name="bundle" value={bundleSlug ?? ""} />
             <input type="hidden" name="coupon" value={quote.coupon?.code ?? ""} />
