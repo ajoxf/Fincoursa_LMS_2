@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { headers } from "next/headers";
 import { accessLabel, getCourse } from "@/lib/catalog";
 import { getSessionUser } from "@/lib/auth";
 import { getEnrollment } from "@/lib/learning";
@@ -72,7 +73,7 @@ export default async function CoursePage({ params }: PageProps<"/courses/[slug]"
   // a free preview lesson to try before buying (e.g. the Question Bank's free sample)
   const sample = !enrollment && !comingSoon ? course.chapters.flatMap((c) => c.lessons).find((l) => l.is_preview) : undefined;
   // paid course, but no payment provider live yet: show "Enrolment opens soon" instead of buy links
-  const notOpen = !enrollment && !comingSoon && !course.isFree && Boolean(course.price) && !(await paymentsOpen(course.price!.currency));
+  const notOpen = !enrollment && !comingSoon && !course.isFree && Boolean(course.price) && !(await paymentsOpen(course.price!.currency, (await headers()).get("x-vercel-ip-country")));
   const options = !enrollment && !comingSoon && !course.isFree ? course.options ?? [] : [];
   // "What's included" lines that start with "Offer:" are also shown as benefits in the price panel
   const isOffer = (h: string) => /^offer:\s*/i.test(h);

@@ -14,6 +14,7 @@ import { sendEnrolledForOrder, sendPaymentPending, sendReceipt } from "@/lib/ema
 import { applyGatewayEvents } from "@/lib/payments/apply";
 import { attributionFor } from "@/lib/attribution";
 import { alertOrderProblem } from "@/lib/alerts";
+import { notifyAdmins } from "@/lib/admin-notify";
 import { testPaymentsAllowed } from "@/lib/payments/gateways/manual";
 import { sellerSnapshot } from "@/lib/sellers";
 import { needsContact, normaliseLinkedIn, normaliseWhatsApp } from "@/lib/contact";
@@ -81,6 +82,7 @@ export async function startCheckout(form: FormData) {
     gatewayId = chosen.id;
   }
 
+  const seller = await sellerSnapshot(country);
   const { data: order, error } = await db.from("orders").insert({
     user_id: user.id, currency: quote.currency,
     subtotal_minor: quote.subtotalMinor, discount_minor: quote.discountMinor + quote.foundingMinor + quote.creditMinor, tax_minor: quote.taxMinor, total_minor: quote.totalMinor,
@@ -92,7 +94,7 @@ export async function startCheckout(form: FormData) {
     credit_minor: quote.creditMinor, founding_discount_minor: quote.foundingMinor, cashback_minor: quote.cashbackMinor, cashback_valid_days: quote.cashbackValidDays,
     ...(referral && referral.referral_minor > 0 ? referral : {}),
     // which FinCoursa company makes this sale (India company for India, else the international entity), frozen for the invoice
-    metadata: { seller: await sellerSnapshot(country) },
+    metadata: { seller },
   }).select("id, number").single();
   if (error || !order) throw new Error("Could not create order");
 
@@ -118,8 +120,27 @@ export async function startCheckout(form: FormData) {
   }
 
   const conn = await connect(gatewayId!);
-  if (!conn) throw new Error("No payment method available");
-  const session = await conn.gateway.createCheckout({
+  // The provider can refuse to open a payment page (e.g. currency or international payments not enabled, wrong keys).
+  // Then: no crash page. The order is marked failed with the provider's reason, admins get an email, and the buyer
+  // goes back to checkout with a clear message.
+  const startFailed = async (reason: string) => {
+    console.error("[checkout] payment could not start", order.id, gatewayId, reason);
+    await db.from("orders").update({ status: "failed", metadata: { seller, payment_start_error: { gateway: gatewayId, reason: reason.slice(0, 500), at: new Date().toISOString() } } }).eq("id", order.id);
+    after(() => notifyAdmins({
+      kind: "payment_start_failed", ref: order.id,
+      subject: `Payment couldn't start: order #${order.number} (${country ?? "?"}, ${quote.currency})`,
+      heading: `Order #${order.number}: the payment page didn't open`,
+      body: `${user.fullName || user.email} (${user.email}) tried to pay ${(quote.totalMinor / 100).toFixed(2)} ${quote.currency} for ${quote.item.title} from ${country ?? "an unknown country"} with ${gatewayId}.\n\nThe provider refused: ${reason.slice(0, 500)}\n\nThey were not charged. Check the provider's dashboard (for Razorpay: international payments and enabled currencies), then ask them to try again.`,
+      cta: { label: "Open orders", url: `${env.siteUrl}/admin/orders` },
+    }).catch((e) => console.error("[checkout] alert", e)));
+    const back = new URLSearchParams({ [quote.item.kind]: quote.item.slug, pay_err: "1" });
+    for (const k of ["country", "coupon", "company", "tax_id", "use_credit", "price"]) { const v = s(k); if (v) back.set(k, v.slice(0, 300)); }
+    redirect(`/checkout?${back.toString()}`);
+  };
+  if (!conn) return startFailed("This payment method isn't set up (missing keys or paused).");
+  let session: Awaited<ReturnType<typeof conn.gateway.createCheckout>>;
+  try {
+    session = await conn.gateway.createCheckout({
     orderId: order.id, orderNumber: order.number, currency: quote.currency, totalMinor: quote.totalMinor,
     lines: [{ title: quote.item.title, amountMinor: quote.totalMinor, quantity: 1 }],
     customer: { id: user.id, email: user.email ?? "", name: user.fullName, country },
@@ -127,6 +148,9 @@ export async function startCheckout(form: FormData) {
     cancelUrl: `${env.siteUrl}/checkout?${quote.item.kind}=${quote.item.slug}`,
     webhookUrl: `${env.siteUrl}/api/webhooks/payments/${conn.gateway.id}`,
   }, conn.cfg);
+  } catch (e) {
+    return startFailed(e instanceof Error ? e.message : String(e));
+  }
   await db.from("orders").update({ gateway_session_id: session.sessionId, gateway_redirect_url: session.redirectUrl }).eq("id", order.id);
   // paying outside the site (bank transfer, payment link): email the amount, reference and a way back
   if (conn.gateway.custom) after(() => sendPaymentPending(order.id, conn.gateway.custom!.label || conn.gateway.name, conn.gateway.custom!.instructions));
