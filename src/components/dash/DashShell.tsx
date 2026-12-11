@@ -13,6 +13,7 @@ function navFor(u: SessionUser, hasCertificates: boolean): { title: string; item
     ...(hasCertificates ? [{ href: "/dashboard/certificates", label: "Certificates" }] : []),
     { href: "/refer", label: "Refer a friend" },
     { href: "/dashboard/settings", label: "Settings" },
+    { href: "/dashboard/security", label: "Security" },
   ] }];
   if (u.roles.includes("instructor")) groups.push({ title: "Teaching", items: [{ href: "/instructor", label: "Instructor dashboard" }] });
   groups.push({ title: "Partners", items: [{ href: "/affiliate", label: u.roles.includes("affiliate") ? "Affiliate dashboard" : "Become an affiliate" }] });
