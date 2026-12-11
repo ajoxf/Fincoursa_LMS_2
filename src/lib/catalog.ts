@@ -47,6 +47,8 @@ export type LessonSummary = {
   duration_seconds: number;
   starts_at?: string | null;
   live_minutes?: number | null;
+  /** live sessions: the topics this session covers (shown on the course page) */
+  topics?: string[] | null;
 };
 
 export type Chapter = { id: string; title: string; position: number; lessons: LessonSummary[] };
@@ -198,7 +200,7 @@ export const getCourse = cache(async (slug: string): Promise<CourseDetail | null
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("courses")
-    .select(`${COURSE_SELECT}, highlights, chapters(id, title, position, lessons(id, title, type, position, is_preview, is_hidden, duration_seconds, starts_at, live_minutes))`)
+    .select(`${COURSE_SELECT}, highlights, chapters(id, title, position, lessons(id, title, type, position, is_preview, is_hidden, duration_seconds, starts_at, live_minutes, topics))`)
     .eq("slug", slug)
     .maybeSingle();
   if (error) throw error;

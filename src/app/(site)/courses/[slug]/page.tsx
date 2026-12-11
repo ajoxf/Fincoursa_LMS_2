@@ -245,6 +245,13 @@ export default async function CoursePage({ params }: PageProps<"/courses/[slug]"
                             {SESSION_ZONES.slice(0, 3).map((z) => <span key={z.tz}><span className="text-accent">●</span> {sessionTimes(l.starts_at!, l.live_minutes, z.tz)} {z.label}</span>)}
                           </p>
                           <p className="mt-1 text-sm text-white/70"><LocalTime iso={l.starts_at!} minutes={l.live_minutes} /></p>
+                          {(l.topics?.length ?? 0) > 0 && (
+                            <ul className="mt-4 grid gap-x-6 gap-y-1.5 border-t border-white/15 pt-4 text-[15px] text-white/90 sm:grid-cols-2">
+                              {l.topics!.map((t) => (
+                                <li key={t} className="flex items-start gap-2.5"><span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />{t}</li>
+                              ))}
+                            </ul>
+                          )}
                         </div>
                         <span className={`fc-chip ${past ? "text-white/70" : "fc-chip-lime"}`}>{past ? "Recording" : l.title}</span>
                       </div>
