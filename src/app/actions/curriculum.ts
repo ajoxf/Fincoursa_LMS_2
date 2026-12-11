@@ -71,7 +71,7 @@ export async function addLesson(courseId: string, chapterId: string, title: stri
 export type LessonPatch = {
   title?: string; is_preview?: boolean; is_required?: boolean; is_hidden?: boolean; drip_days?: number | null;
   duration_seconds?: number; type?: string;
-  starts_at?: string | null; live_minutes?: number | null; zoom_meeting_id?: string | null;
+  starts_at?: string | null; live_minutes?: number | null; zoom_meeting_id?: string | null; topics?: string[];
 };
 
 export async function updateLesson(courseId: string, lessonId: string, patch: LessonPatch) {

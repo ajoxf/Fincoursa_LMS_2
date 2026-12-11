@@ -13,7 +13,7 @@ import { TIME_ZONE } from "@/lib/format";
 export type BuilderLesson = {
   id: string; title: string; type: string; position: number; is_preview: boolean; is_required: boolean; is_hidden?: boolean;
   drip_days: number | null; duration_seconds: number; video_asset_id: string | null;
-  starts_at: string | null; live_minutes: number | null; zoom_meeting_id: string | null;
+  starts_at: string | null; live_minutes: number | null; zoom_meeting_id: string | null; topics?: string[] | null;
   video: { status: string } | null;
   body: { body: { text?: string; files?: { name: string; path: string }[]; pass_pct?: number; questions?: QuizQuestionInput[]; join_url?: string } } | null;
 };
@@ -206,6 +206,7 @@ function LessonEditor({ courseId, lesson, onClose }: { courseId: string; lesson:
   const [liveMinutes, setLiveMinutes] = useState(lesson.live_minutes?.toString() ?? "90");
   const [joinUrl, setJoinUrl] = useState(b.join_url ?? "");
   const [meetingId, setMeetingId] = useState(lesson.zoom_meeting_id ?? "");
+  const [topics, setTopics] = useState((lesson.topics ?? []).join("\n"));
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [pending, start] = useTransition();
 
@@ -222,6 +223,7 @@ function LessonEditor({ courseId, lesson, onClose }: { courseId: string; lesson:
           starts_at: startsAt ? new Date(startsAt).toISOString() : null,
           live_minutes: Math.max(1, Math.round(Number(liveMinutes || 60))),
           zoom_meeting_id: (meetingId || zoomId(joinUrl) || "").replace(/\D/g, "") || null,
+          topics: topics.split("\n").map((t) => t.trim()).filter(Boolean).slice(0, 20).map((t) => t.slice(0, 200)),
           ...(lesson.video?.status !== "ready" ? { duration_seconds: Math.max(1, Math.round(Number(liveMinutes || 60))) * 60 } : {}),
         } : {}),
       });
@@ -270,6 +272,9 @@ function LessonEditor({ courseId, lesson, onClose }: { courseId: string; lesson:
             </label>
             <label className="grid gap-1 text-sm">Length (minutes)<input value={liveMinutes} onChange={(e) => setLiveMinutes(e.target.value)} inputMode="numeric" className="fc-input" /></label>
           </div>
+          <label className="grid gap-1 text-sm">Topics covered <span className="text-xs text-muted">One per line. Shown under this session on the course page.</span>
+            <textarea value={topics} onChange={(e) => setTopics(e.target.value)} rows={4} placeholder={"Classical Chart Patterns\nIntroduction to Candlesticks"} className="fc-input" />
+          </label>
           <label className="grid gap-1 text-sm">Zoom join link (include the passcode)
             <input value={joinUrl} onChange={(e) => { setJoinUrl(e.target.value); const id = zoomId(e.target.value); if (id) setMeetingId(id); }}
               placeholder="https://us06web.zoom.us/j/85012345678?pwd=…" className="fc-input" />
