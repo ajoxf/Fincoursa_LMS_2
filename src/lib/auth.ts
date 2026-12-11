@@ -39,9 +39,29 @@ export async function requireUser(next?: string): Promise<SessionUser> {
   return user;
 }
 
+/** Roles that must use two-factor sign-in (an authenticator app) before they can open Admin or the instructor area. */
+export const TWO_FACTOR_ROLES: Role[] = ["admin", "finance", "support", "instructor"];
+
+/** Two-factor state for this session: "aal2" once the authenticator code has been entered. Cached per request. */
+export const getAssurance = cache(async (): Promise<{ current: string | null; next: string | null }> => {
+  if (!isSupabaseConfigured) return { current: null, next: null };
+  const { data } = await (await createClient()).auth.mfa.getAuthenticatorAssuranceLevel();
+  return { current: data?.currentLevel ?? null, next: data?.nextLevel ?? null };
+});
+
 export async function requireRole(roles: Role[], next?: string): Promise<SessionUser> {
   const user = await requireUser(next);
-  if (!roles.some((r) => user.roles.includes(r))) redirect("/dashboard?denied=1");
+  const granted = roles.filter((r) => user.roles.includes(r));
+  if (!granted.length) redirect("/dashboard?denied=1");
+  // staff areas: two-factor sign-in is required
+  if (granted.every((r) => TWO_FACTOR_ROLES.includes(r))) {
+    const aal = await getAssurance();
+    if (aal.current !== "aal2") {
+      const back = next ? `&next=${encodeURIComponent(next)}` : "";
+      // has an authenticator set up but hasn't entered a code yet → ask for it; otherwise → set one up first
+      redirect(aal.next === "aal2" ? `/users/2fa?${back.slice(1)}` : `/dashboard/security?required=1${back}`);
+    }
+  }
   return user;
 }
 

@@ -37,7 +37,24 @@ export async function proxy(request: NextRequest) {
         },
       },
     });
-    await supabase.auth.getUser();
+    const { data: { user } } = await supabase.auth.getUser();
+
+    // Two-factor sign-in: signed in with password or email link, but an authenticator code is still due
+    if (user) {
+      const path = request.nextUrl.pathname;
+      const open = path.startsWith("/users/2fa") || path.startsWith("/auth/") || path.startsWith("/api/") || path.startsWith("/_next/");
+      if (!open) {
+        const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (aal?.currentLevel === "aal1" && aal.nextLevel === "aal2") {
+          const to = request.nextUrl.clone();
+          to.pathname = "/users/2fa";
+          to.search = `?next=${encodeURIComponent(path + request.nextUrl.search)}`;
+          const redirect = NextResponse.redirect(to);
+          response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+          return redirect;
+        }
+      }
+    }
 
     const ref = request.nextUrl.searchParams.get("ref");
     if (ref && /^[A-Za-z0-9_-]{2,40}$/.test(ref)) {
