@@ -40,7 +40,7 @@ export async function proxy(request: NextRequest) {
     const { data: { user } } = await supabase.auth.getUser();
 
     // Two-factor sign-in: signed in with password or email link, but an authenticator code is still due
-    if (user) {
+    if (user && process.env.TWO_FACTOR_ENABLED === "true") {
       const path = request.nextUrl.pathname;
       const open = path.startsWith("/users/2fa") || path.startsWith("/auth/") || path.startsWith("/api/") || path.startsWith("/_next/");
       if (!open) {

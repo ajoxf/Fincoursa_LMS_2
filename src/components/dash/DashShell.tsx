@@ -1,5 +1,5 @@
 import { DashNav } from "./DashNav";
-import { requireUser, type SessionUser } from "@/lib/auth";
+import { requireUser, twoFactorEnabled, type SessionUser } from "@/lib/auth";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,7 +13,7 @@ function navFor(u: SessionUser, hasCertificates: boolean): { title: string; item
     ...(hasCertificates ? [{ href: "/dashboard/certificates", label: "Certificates" }] : []),
     { href: "/refer", label: "Refer a friend" },
     { href: "/dashboard/settings", label: "Settings" },
-    { href: "/dashboard/security", label: "Security" },
+    ...(twoFactorEnabled() ? [{ href: "/dashboard/security", label: "Security" }] : []),
   ] }];
   if (u.roles.includes("instructor")) groups.push({ title: "Teaching", items: [{ href: "/instructor", label: "Instructor dashboard" }] });
   groups.push({ title: "Partners", items: [{ href: "/affiliate", label: u.roles.includes("affiliate") ? "Affiliate dashboard" : "Become an affiliate" }] });
