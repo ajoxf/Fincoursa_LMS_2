@@ -39,6 +39,12 @@ export async function requireUser(next?: string): Promise<SessionUser> {
   return user;
 }
 
+/**
+ * Two-factor sign-in switch. Off unless TWO_FACTOR_ENABLED=true is set (Vercel → Settings → Environment Variables),
+ * so it can be turned back on without a code change. While off, nobody is asked for a code and staff aren't required to set one up.
+ */
+export const twoFactorEnabled = () => process.env.TWO_FACTOR_ENABLED === "true";
+
 /** Roles that must use two-factor sign-in (an authenticator app) before they can open Admin or the instructor area. */
 export const TWO_FACTOR_ROLES: Role[] = ["admin", "finance", "support", "instructor"];
 
@@ -54,7 +60,7 @@ export async function requireRole(roles: Role[], next?: string): Promise<Session
   const granted = roles.filter((r) => user.roles.includes(r));
   if (!granted.length) redirect("/dashboard?denied=1");
   // staff areas: two-factor sign-in is required
-  if (granted.every((r) => TWO_FACTOR_ROLES.includes(r))) {
+  if (twoFactorEnabled() && granted.every((r) => TWO_FACTOR_ROLES.includes(r))) {
     const aal = await getAssurance();
     if (aal.current !== "aal2") {
       const back = next ? `&next=${encodeURIComponent(next)}` : "";
