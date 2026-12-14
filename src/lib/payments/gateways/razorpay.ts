@@ -43,7 +43,8 @@ export const razorpayGateway: PaymentGateway = {
         accept_partial: false,
         reference_id: input.orderId,
         description: input.lines.map((l) => l.title).join(", ").slice(0, 2000),
-        customer: { name: input.customer.name ?? undefined, email: input.customer.email },
+        // contact (phone with country code) is required by Razorpay on some accounts; without it the link is refused
+        customer: { name: input.customer.name ?? undefined, email: input.customer.email, contact: input.customer.phone ?? undefined },
         notify: { sms: false, email: false },
         reminder_enable: false,
         notes: { order_id: input.orderId, order_number: String(input.orderNumber) },

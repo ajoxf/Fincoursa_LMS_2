@@ -63,6 +63,12 @@ export default async function CheckoutPage({ searchParams }: PageProps<"/checkou
   // live masterclasses: a WhatsApp number (required) to add the student to the course community, LinkedIn optional
   const contactNeeded = await needsContact(quote.item.courseIds);
   const contactErr = one("contact_err");
+  // mobile number for the payment provider: what they typed, else the one from their last order, else their WhatsApp number
+  const { data: lastOrder } = quote.totalMinor > 0 && !contactNeeded
+    ? await (await createClient()).from("orders").select("metadata").eq("user_id", user.id).not("metadata->>phone", "is", null)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle()
+    : { data: null };
+  const savedPhone = (lastOrder?.metadata as { phone?: string } | null)?.phone ?? profile?.whatsapp_number ?? "";
   const gateways = quote.totalMinor > 0 ? await gatewaysFor(country, quote.currency) : [];
   const ref = (await cookies()).get("fc_ref")?.value;
   const m = (n: number) => formatMoney(n, quote.currency);
@@ -160,10 +166,18 @@ export default async function CheckoutPage({ searchParams }: PageProps<"/checkou
                 <label className="grid gap-1.5 text-sm text-ink/80">LinkedIn profile <span className="text-xs text-muted">(optional)</span>
                   <input name="linkedin" type="url" inputMode="url" defaultValue={one("linkedin") ?? profile?.linkedin_url ?? ""} placeholder="https://www.linkedin.com/in/your-name" className={field} />
                 </label>
-                {contactErr === "whatsapp" && <p role="alert" className="text-sm text-danger">Please enter your WhatsApp number with the country code, starting with +, e.g. +971 50 123 4567.</p>}
+                {(contactErr === "whatsapp" || contactErr === "phone") && <p role="alert" className="text-sm text-danger">Please enter your WhatsApp number with the country code, starting with +, e.g. +971 50 123 4567.</p>}
                 {contactErr === "linkedin" && <p role="alert" className="text-sm text-danger">That doesn&apos;t look like a LinkedIn profile link. Use one like https://www.linkedin.com/in/your-name, or leave it blank.</p>}
                 <p className="text-xs text-muted">We use your WhatsApp number only to add you to the course&apos;s WhatsApp Community and for session reminders. You can change these details in Settings.</p>
               </fieldset>
+            )}
+            {quote.totalMinor > 0 && gateways.length > 0 && !contactNeeded && (
+              <label className="grid gap-1.5 text-sm text-ink/80">Mobile number (with country code)
+                <input name="phone" type="tel" required autoComplete="tel" inputMode="tel" defaultValue={one("phone") ?? savedPhone}
+                  placeholder="+971 50 123 4567" pattern="\s*(\+|00)[0-9][0-9\s\(\)\.\-]{6,22}" title="Start with + and your country code, e.g. +971 50 123 4567" className={field} />
+                {contactErr === "phone" && <span role="alert" className="text-sm text-danger">Please enter your mobile number with the country code, starting with +, e.g. +971 50 123 4567.</span>}
+                <span className="text-xs text-muted">Required by the payment provider to process your payment.</span>
+              </label>
             )}
             {quote.totalMinor === 0 ? (
               <PayButton>Complete enrollment</PayButton>
