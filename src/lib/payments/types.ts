@@ -11,7 +11,7 @@ export type CheckoutInput = {
   currency: string;          // ISO 4217, upper case
   totalMinor: number;        // what the buyer pays, tax included
   lines: CheckoutLine[];     // already discounted; sums to totalMinor
-  customer: { id: string; email: string; name?: string | null; country?: string | null };
+  customer: { id: string; email: string; name?: string | null; country?: string | null; phone?: string | null }; // phone: E.164, e.g. +971501234567
   successUrl: string;        // buyer returns here after paying (may arrive before the webhook)
   cancelUrl: string;
   webhookUrl: string;        // for providers that take the callback URL per payment

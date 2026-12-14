@@ -56,6 +56,15 @@ export async function startCheckout(form: FormData) {
     await db.from("profiles").update({ whatsapp_number: whatsapp, linkedin_url: linkedin }).eq("id", user.id);
   }
 
+  // Paid orders: a mobile number with country code. Payment providers (Razorpay) refuse to open the payment page
+  // without the customer's contact number. For a masterclass the WhatsApp number above is used.
+  const phone = quote.totalMinor > 0 ? normaliseWhatsApp(s("phone") ?? s("whatsapp")) : null;
+  if (quote.totalMinor > 0 && !phone) {
+    const back = new URLSearchParams({ [quote.item.kind]: quote.item.slug, contact_err: "phone" });
+    for (const k of ["country", "coupon", "company", "tax_id", "use_credit", "price", "phone", "whatsapp", "linkedin"]) { const v = s(k); if (v) back.set(k, v.slice(0, 300)); }
+    redirect(`/checkout?${back.toString()}`);
+  }
+
   // Pressed Pay again for the same thing (refresh, back button, second tab)? Reuse that payment, don't start a new one.
   const reused = await reusePendingOrder(user.id, quote, s("gateway"));
   if (reused) redirect(reused);
@@ -94,7 +103,7 @@ export async function startCheckout(form: FormData) {
     credit_minor: quote.creditMinor, founding_discount_minor: quote.foundingMinor, cashback_minor: quote.cashbackMinor, cashback_valid_days: quote.cashbackValidDays,
     ...(referral && referral.referral_minor > 0 ? referral : {}),
     // which FinCoursa company makes this sale (India company for India, else the international entity), frozen for the invoice
-    metadata: { seller },
+    metadata: { seller, ...(phone ? { phone } : {}) },
   }).select("id, number").single();
   if (error || !order) throw new Error("Could not create order");
 
@@ -125,7 +134,7 @@ export async function startCheckout(form: FormData) {
   // goes back to checkout with a clear message.
   const startFailed = async (reason: string) => {
     console.error("[checkout] payment could not start", order.id, gatewayId, reason);
-    await db.from("orders").update({ status: "failed", metadata: { seller, payment_start_error: { gateway: gatewayId, reason: reason.slice(0, 500), at: new Date().toISOString() } } }).eq("id", order.id);
+    await db.from("orders").update({ status: "failed", metadata: { seller, ...(phone ? { phone } : {}), payment_start_error: { gateway: gatewayId, reason: reason.slice(0, 500), at: new Date().toISOString() } } }).eq("id", order.id);
     after(() => notifyAdmins({
       kind: "payment_start_failed", ref: order.id,
       subject: `Payment couldn't start: order #${order.number} (${country ?? "?"}, ${quote.currency})`,
@@ -134,7 +143,7 @@ export async function startCheckout(form: FormData) {
       cta: { label: "Open orders", url: `${env.siteUrl}/admin/orders` },
     }).catch((e) => console.error("[checkout] alert", e)));
     const back = new URLSearchParams({ [quote.item.kind]: quote.item.slug, pay_err: "1" });
-    for (const k of ["country", "coupon", "company", "tax_id", "use_credit", "price"]) { const v = s(k); if (v) back.set(k, v.slice(0, 300)); }
+    for (const k of ["country", "coupon", "company", "tax_id", "use_credit", "price", "phone"]) { const v = s(k); if (v) back.set(k, v.slice(0, 300)); }
     redirect(`/checkout?${back.toString()}`);
   };
   if (!conn) return startFailed("This payment method isn't set up (missing keys or paused).");
@@ -143,7 +152,7 @@ export async function startCheckout(form: FormData) {
     session = await conn.gateway.createCheckout({
     orderId: order.id, orderNumber: order.number, currency: quote.currency, totalMinor: quote.totalMinor,
     lines: [{ title: quote.item.title, amountMinor: quote.totalMinor, quantity: 1 }],
-    customer: { id: user.id, email: user.email ?? "", name: user.fullName, country },
+    customer: { id: user.id, email: user.email ?? "", name: user.fullName, country, phone },
     successUrl: `${env.siteUrl}/checkout/success?order=${order.id}`,
     cancelUrl: `${env.siteUrl}/checkout?${quote.item.kind}=${quote.item.slug}`,
     webhookUrl: `${env.siteUrl}/api/webhooks/payments/${conn.gateway.id}`,
